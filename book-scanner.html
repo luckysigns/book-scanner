@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Book Scanner — Photos to Text &amp; PDF (OCR)</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#181c2e; --panel2:#1f2440; --line:#2b3155;
+    --text:#eef1ff; --muted:#9aa3c7; --accent:#6c8cff; --accent2:#7cf0c8;
+    --danger:#ff6b7d; --ok:#4fd58f; --warn:#ffcf6b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(1200px 800px at 20% -10%, #1a2140 0%, var(--bg) 55%);
+    color:var(--text); line-height:1.5; min-height:100vh; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 80px}
+  header h1{font-size:26px;margin:0 0 4px;letter-spacing:.2px}
+  header p{margin:0;color:var(--muted);font-size:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .drop{
+    border:2px dashed var(--line); border-radius:14px; padding:34px 20px; text-align:center;
+    transition:.15s ease; cursor:pointer; background:linear-gradient(180deg, rgba(108,140,255,.05), transparent);
+  }
+  .drop.drag{border-color:var(--accent); background:rgba(108,140,255,.12)}
+  .drop h3{margin:6px 0 4px;font-size:17px}
+  .drop small{color:var(--muted)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .row.between{justify-content:space-between}
+  .btn{
+    appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+    padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;transition:.12s ease;
+  }
+  .btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.primary{background:linear-gradient(180deg,#7c96ff,#5a78ff);border-color:#5a78ff;color:#0b1020}
+  .btn.primary:hover{filter:brightness(1.05)}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:6px 10px;font-size:12.5px;border-radius:8px}
+  .btn.on{background:linear-gradient(180deg,#7c96ff,#5a78ff);border-color:#5a78ff;color:#0b1020}
+  .btn.danger{color:var(--danger)}
+  select,input[type=text]{
+    background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;
+  }
+  label.field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+  .thumb{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:grab}
+  .thumb.dragging{opacity:.4}
+  .thumb .imgbox{position:relative;aspect-ratio:3/4;background:#0c0f1c;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .imgbox.split::after{content:'';position:absolute;top:0;bottom:0;left:50%;width:0;border-left:2px dashed rgba(124,240,200,.9);transform:translateX(-1px);pointer-events:none}
+  .thumb .lr{position:absolute;top:50%;transform:translateY(-50%);font-size:11px;font-weight:800;color:#0b1020;background:rgba(124,240,200,.9);border-radius:6px;padding:0 5px;pointer-events:none}
+  .thumb .lr.l{left:8px} .thumb .lr.r{right:8px}
+  .thumb .pagenum{position:absolute;top:6px;left:6px;background:rgba(10,12,24,.82);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px}
+  .thumb .badge{position:absolute;top:6px;right:6px;font-size:11px;padding:2px 7px;border-radius:20px;font-weight:700}
+  .badge.wait{background:rgba(154,163,199,.25);color:#cdd4f5}
+  .badge.proc{background:rgba(124,150,255,.3);color:#cdd7ff}
+  .badge.done{background:rgba(79,213,143,.22);color:#8ef0bd}
+  .badge.err{background:rgba(255,107,125,.25);color:#ffb3bd}
+  .thumb .pageread{position:absolute;bottom:6px;left:6px;background:rgba(124,240,200,.16);color:#8ef0bd;border:1px solid rgba(124,240,200,.35);font-size:11px;font-weight:700;padding:2px 7px;border-radius:20px}
+  .thumb .taken{position:absolute;bottom:6px;right:6px;background:rgba(10,12,24,.7);color:#c9d0f2;font-size:10.5px;padding:2px 6px;border-radius:20px}
+  .thumb .tools{display:flex;gap:4px;padding:6px;border-top:1px solid var(--line);justify-content:center;background:var(--panel);flex-wrap:wrap}
+  .icon{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:4px 7px;cursor:pointer;font-size:12px;font-weight:600}
+  .icon:hover{border-color:var(--accent);color:var(--text)}
+  .icon.act{background:linear-gradient(180deg,#7cf0c8,#4fd58f);border-color:#4fd58f;color:#08130d}
+  .progress{height:12px;background:var(--panel2);border-radius:20px;overflow:hidden;border:1px solid var(--line)}
+  .progress > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+  .muted{color:var(--muted)}
+  textarea{width:100%;min-height:260px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;resize:vertical}
+  .hint{font-size:12.5px;color:var(--muted);margin-top:8px}
+  .pill{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);padding:4px 10px;border-radius:20px}
+  .hide{display:none!important}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#111528;border:1px solid var(--line);padding:12px 18px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.4);font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:90vw;text-align:center}
+  .toast.show{opacity:1}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .step{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
+  .split-box{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(124,240,200,.06),transparent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📖 Book Scanner <span class="muted" style="font-size:15px;font-weight:400">— photos → text &amp; PDF</span></h1>
+    <p>Photograph book pages in order, drop them in, and get clean text plus a searchable PDF. Pages auto-order by the time each photo was taken. Shooting the book open flat? Turn on two-page spreads and each photo splits into a left and right page. Everything runs privately in your browser; nothing is uploaded.</p>
+    <div class="steps">
+      <span class="step">1 · Add photos (any order)</span>
+      <span class="step">2 · Auto-ordered by time taken</span>
+      <span class="step">3 · Read text (OCR)</span>
+      <span class="step">4 · Download text + PDF</span>
+    </div>
+  </header>
+
+  <!-- STEP 1: add -->
+  <div class="card">
+    <div id="drop" class="drop">
+      <div style="font-size:34px">🖼️⬆️</div>
+      <h3>Drop book photos here, or click to choose</h3>
+      <small>JPG or PNG. Add a whole book at once — they'll be put in the order you took them automatically.</small>
+      <input id="file" type="file" accept="image/*" multiple class="hide" />
+    </div>
+
+    <div class="row between" style="margin-top:14px">
+      <div class="row">
+        <label class="field">Language
+          <select id="lang">
+            <option value="eng" selected>English</option>
+            <option value="eng+spa">English + Spanish</option>
+            <option value="spa">Spanish</option>
+            <option value="fra">French</option>
+            <option value="deu">German</option>
+            <option value="ita">Italian</option>
+            <option value="por">Portuguese</option>
+            <option value="nld">Dutch</option>
+            <option value="lat">Latin</option>
+          </select>
+        </label>
+        <label class="field">Order pages by
+          <div class="row" style="gap:6px">
+            <button id="sortTime" class="btn sm on" type="button" title="Order by the time each photo was taken (from photo data)">⏱ Time taken</button>
+            <button id="sortName" class="btn sm ghost" type="button" title="Order by file name (page-01, page-02…)">Aa Name</button>
+            <button id="sortPage" class="btn sm ghost" type="button" title="Order by the page number read off each page (after reading)"># Page&nbsp;no.</button>
+          </div>
+        </label>
+      </div>
+      <div class="row">
+        <span id="count" class="pill">0 photos</span>
+        <button id="clear" class="btn sm ghost danger" type="button">Clear all</button>
+      </div>
+    </div>
+
+    <div class="split-box">
+      <label class="row" style="gap:10px;font-size:13.5px;color:var(--text);align-items:flex-start">
+        <input type="checkbox" id="splitAll" style="margin-top:3px" />
+        <span>📖 <b>Two-page spreads</b> — split every photo down the middle into a <b>left</b> page then a <b>right</b> page (left is read first). Use this when you photograph the book lying open. <span class="muted">You can also flip this for a single photo with its “L|R” button — handy when the cover or a single page is mixed in.</span></span>
+      </label>
+    </div>
+
+    <div id="orderNote" class="hint"></div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <!-- STEP 2: run -->
+  <div class="card">
+    <div class="row between">
+      <div>
+        <strong>Read the pages</strong>
+        <div class="muted" style="font-size:13px">First run downloads the OCR engine (~15&nbsp;MB, one time). Bigger/clearer photos read more accurately.</div>
+      </div>
+      <button id="run" class="btn primary" type="button" disabled>▶ Read text from pages</button>
+    </div>
+    <div id="progWrap" class="hide" style="margin-top:14px">
+      <div class="progress"><i id="progBar"></i></div>
+      <div id="progText" class="muted" style="margin-top:8px;font-size:13px">Starting…</div>
+    </div>
+  </div>
+
+  <!-- STEP 3: results -->
+  <div id="results" class="card hide">
+    <div class="row between">
+      <strong>Extracted text</strong>
+      <div class="row">
+        <button id="copy" class="btn sm ghost" type="button">Copy all</button>
+        <button id="dlTxt" class="btn sm" type="button">⬇ Text (.txt)</button>
+        <button id="dlMd" class="btn sm" type="button">⬇ Markdown (.md)</button>
+        <button id="dlTextPdf" class="btn sm" type="button">⬇ Text PDF</button>
+        <button id="dlScanPdf" class="btn sm primary" type="button">⬇ Searchable PDF</button>
+      </div>
+    </div>
+    <label class="row" style="gap:8px;margin:12px 0 4px;font-size:13px;color:var(--muted)">
+      <input type="checkbox" id="markers" checked /> Add page markers to the text (uses the real page number when it was read off the page)
+    </label>
+    <textarea id="out" spellcheck="false" placeholder="Your text will appear here after reading the pages. You can edit it before downloading."></textarea>
+    <div class="hint">
+      <b>Searchable PDF</b> = looks exactly like your photos (spreads become two pages), but you can select, search &amp; copy the text.<br/>
+      <b>Text / Markdown / Text&nbsp;PDF</b> = the clean extracted words only — best for pasting into AI tools, code, or documents. Edits you make above are included in these three.
+    </div>
+  </div>
+
+  <p class="muted" style="font-size:12px;margin-top:22px">
+    Runs 100% on your device using Tesseract.js (OCR), jsPDF (PDF) &amp; exifr (photo dates). No account, no upload, no cost. Handwriting and heavily stylized fonts read poorly; clear printed text works best.
+  </p>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script>
+(function(){
+  "use strict";
+  var MAX_DIM = 2600;          // downscale long edge before OCR
+  var pages = [];              // photos: {id,file,name,rotation,thumb,status,split,units[],capturedAt,err}
+  var uid = 0;
+  var busy = false;
+  var sortMode = 'time';       // 'time' | 'name' | 'page' | null(manual)
+  var defaultSplit = false;
+  var progressState = {base:0, total:1};
+
+  var $ = function(id){ return document.getElementById(id); };
+  var grid = $('grid'), fileInput = $('file'), drop = $('drop');
+
+  /* ---------- toast ---------- */
+  var toastT;
+  function toast(msg){
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+  }
+
+  /* ---------- add files ---------- */
+  drop.addEventListener('click', function(){ fileInput.click(); });
+  fileInput.addEventListener('change', function(e){ addFiles(e.target.files); fileInput.value=''; });
+  ['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add('drag'); }); });
+  ['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove('drag'); }); });
+  drop.addEventListener('drop', function(e){ if(e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+
+  function addFiles(list){
+    var files = Array.prototype.slice.call(list).filter(function(f){ return (f.type&&f.type.indexOf('image')===0) || /\.(jpe?g|png|webp|bmp|gif|tiff?|heic|heif)$/i.test(f.name); });
+    if(!files.length){ toast('Please choose image files (JPG or PNG).'); return; }
+    var newPages = files.map(function(f){
+      return { id:++uid, file:f, name:f.name, rotation:0, thumb:'', status:'wait', split:defaultSplit, units:null, capturedAt:null, err:'' };
+    });
+    pages = pages.concat(newPages);
+    render();
+    newPages.forEach(function(p){ makeThumb(p); });
+    $('orderNote').textContent = 'Reading photo dates…';
+    Promise.all(newPages.map(function(p){ return readCaptureTime(p.file).then(function(ts){ p.capturedAt = ts; }); }))
+      .then(function(){ applySort(); reportOrder(); });
+  }
+
+  function natCompare(a,b){ return String(a).localeCompare(String(b), undefined, {numeric:true, sensitivity:'base'}); }
+
+  /* ---------- EXIF capture time ---------- */
+  function readCaptureTime(file){
+    if(typeof exifr === 'undefined' || !exifr.parse) return Promise.resolve(fallbackTime(file));
+    return exifr.parse(file, {pick:['DateTimeOriginal','SubSecTimeOriginal','CreateDate','ModifyDate']})
+      .then(function(ex){
+        if(!ex) return fallbackTime(file);
+        var d = ex.DateTimeOriginal || ex.CreateDate || ex.ModifyDate;
+        if(!d) return fallbackTime(file);
+        var ts = (d instanceof Date) ? d.getTime() : new Date(d).getTime();
+        if(isNaN(ts)) return fallbackTime(file);
+        if(ex.SubSecTimeOriginal!=null){ var ss = Number('0.' + String(ex.SubSecTimeOriginal).replace(/\D/g,'')); if(!isNaN(ss)) ts += ss*1000; }
+        return ts;
+      })
+      .catch(function(){ return fallbackTime(file); });
+  }
+  function fallbackTime(file){ return (file && typeof file.lastModified === 'number') ? file.lastModified : null; }
+
+  /* ---------- decode + orient + rotate + crop ---------- */
+  function decode(file){
+    if(window.createImageBitmap){
+      try { return createImageBitmap(file, {imageOrientation:'from-image'}); }
+      catch(e){ return createImageBitmap(file); }
+    }
+    return new Promise(function(res,rej){
+      var img=new Image(), url=URL.createObjectURL(file);
+      img.onload=function(){ URL.revokeObjectURL(url); res(img); };
+      img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('decode')); };
+      img.src=url;
+    });
+  }
+  function drawToCanvas(src, rotation, maxDim){
+    var sw = src.width, sh = src.height;
+    var scale = Math.min(1, maxDim/Math.max(sw,sh));
+    var dw = Math.round(sw*scale), dh = Math.round(sh*scale);
+    var rot = ((rotation%360)+360)%360, swap = (rot===90||rot===270);
+    var cw = swap?dh:dw, ch = swap?dw:dh;
+    var cv = document.createElement('canvas'); cv.width=cw; cv.height=ch;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,cw,ch);
+    ctx.save(); ctx.translate(cw/2,ch/2); ctx.rotate(rot*Math.PI/180);
+    ctx.drawImage(src, -dw/2, -dh/2, dw, dh); ctx.restore();
+    return cv;
+  }
+  function cropCanvas(src,x,y,w,h){
+    var c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(src, x,y,w,h, 0,0,w,h);
+    return c;
+  }
+  function getUnits(full, split){
+    if(!split) return [{canvas:full, side:''}];
+    var w=full.width, h=full.height, mid=Math.round(w/2);
+    return [ {canvas:cropCanvas(full,0,0,mid,h), side:'L'},
+             {canvas:cropCanvas(full,mid,0,w-mid,h), side:'R'} ];
+  }
+
+  function makeThumb(p){
+    decode(p.file).then(function(src){
+      var cv = drawToCanvas(src, p.rotation, 320);
+      p.thumb = cv.toDataURL('image/jpeg', 0.7);
+      if(src.close) try{src.close();}catch(e){}
+      render();
+    }).catch(function(){
+      p.status='err'; p.err='Could not open this image (if it is an iPhone HEIC file, convert it to JPG first).';
+      render();
+    });
+  }
+
+  /* ---------- reset when a photo's geometry changes ---------- */
+  function resetPhoto(p){ if(p.status==='done'||p.status==='proc'){ p.status='wait'; } p.units=null; }
+
+  /* ---------- render grid ---------- */
+  var dragIndex = null;
+  function fmtTime(ts){ if(typeof ts!=='number') return ''; try{ return new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }catch(e){ return ''; } }
+  function outputUnits(){ return pages.reduce(function(a,p){ return a + (p.split?2:1); }, 0); }
+  function pageNumsOf(p){ return (p.units||[]).map(function(u){ return u.pageStr; }).filter(Boolean); }
+
+  function render(){
+    grid.innerHTML='';
+    pages.forEach(function(p, idx){
+      var el = document.createElement('div');
+      el.className='thumb'; el.draggable=true; el.dataset.idx=idx;
+
+      var badge = '<span class="badge '+(p.status==='done'?'done':p.status==='proc'?'proc':p.status==='err'?'err':'wait')+'">'+
+        (p.status==='done'?'✓ read':p.status==='proc'?'reading…':p.status==='err'?'error':'ready')+'</span>';
+      var nums = pageNumsOf(p);
+      var pageread = nums.length? '<span class="pageread" title="Page number(s) read from this photo">p.'+nums.join('/')+'</span>' : '';
+      var taken = (typeof p.capturedAt==='number') ? '<span class="taken" title="Time this photo was taken">'+fmtTime(p.capturedAt)+'</span>' : '';
+      var splitOverlay = p.split ? '<span class="lr l">L</span><span class="lr r">R</span>' : '';
+
+      el.innerHTML =
+        '<div class="imgbox'+(p.split?' split':'')+'">'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + pageread + taken +'</div>'+
+        '<span class="pagenum">'+(idx+1)+'</span>'+ badge +
+        '<div class="tools">'+
+          '<button class="icon" data-act="up" title="Move earlier">◀</button>'+
+          '<button class="icon" data-act="rot" title="Rotate">⟳</button>'+
+          '<button class="icon '+(p.split?'act':'')+'" data-act="split" title="Split this photo into left + right pages">L|R</button>'+
+          '<button class="icon" data-act="del" title="Remove">✕</button>'+
+          '<button class="icon" data-act="down" title="Move later">▶</button>'+
+        '</div>';
+
+      el.addEventListener('dragstart', function(){ dragIndex=idx; el.classList.add('dragging'); });
+      el.addEventListener('dragend', function(){ el.classList.remove('dragging'); });
+      el.addEventListener('dragover', function(e){ e.preventDefault(); });
+      el.addEventListener('drop', function(e){ e.preventDefault(); moveItem(dragIndex, idx); dragIndex=null; });
+
+      el.querySelector('[data-act=up]').addEventListener('click', function(e){ e.stopPropagation(); moveItem(idx, idx-1); });
+      el.querySelector('[data-act=down]').addEventListener('click', function(e){ e.stopPropagation(); moveItem(idx, idx+1); });
+      el.querySelector('[data-act=del]').addEventListener('click', function(e){ e.stopPropagation(); pages.splice(idx,1); render(); });
+      el.querySelector('[data-act=rot]').addEventListener('click', function(e){ e.stopPropagation(); p.rotation=(p.rotation+90)%360; p.thumb=''; resetPhoto(p); render(); makeThumb(p); });
+      el.querySelector('[data-act=split]').addEventListener('click', function(e){ e.stopPropagation(); p.split=!p.split; resetPhoto(p); render(); });
+
+      if(p.status==='err' && p.err){ el.title=p.err; }
+      grid.appendChild(el);
+    });
+    var photos = pages.length, units = outputUnits();
+    $('count').textContent = photos + (photos===1?' photo':' photos') + (units!==photos ? (' · '+units+' pages') : '');
+    $('run').disabled = busy || pages.length===0;
+    $('clear').disabled = busy || pages.length===0;
+  }
+
+  function moveItem(from,to){
+    if(from==null||to==null||from<0||to<0||from>=pages.length||to>=pages.length||from===to) return;
+    var it = pages.splice(from,1)[0]; pages.splice(to,0,it);
+    setSortMode(null); render();
+  }
+
+  /* ---------- sorting ---------- */
+  function setSortMode(mode){
+    sortMode = mode;
+    [['time','sortTime'],['name','sortName'],['page','sortPage']].forEach(function(pair){
+      var btn=$(pair[1]);
+      if(mode===pair[0]){ btn.classList.add('on'); btn.classList.remove('ghost'); }
+      else { btn.classList.remove('on'); btn.classList.add('ghost'); }
+    });
+  }
+  function unitMinPageNo(p){
+    var v=Infinity; (p.units||[]).forEach(function(u){ if(typeof u.pageNo==='number') v=Math.min(v,u.pageNo); }); return v;
+  }
+  function applySort(){
+    if(sortMode==='time'){
+      pages.sort(function(a,b){
+        var an=(typeof a.capturedAt==='number')?a.capturedAt:Infinity;
+        var bn=(typeof b.capturedAt==='number')?b.capturedAt:Infinity;
+        return an-bn || natCompare(a.name,b.name);
+      });
+    } else if(sortMode==='name'){
+      pages.sort(function(a,b){ return natCompare(a.name,b.name); });
+    } else if(sortMode==='page'){
+      pages.sort(function(a,b){ return unitMinPageNo(a)-unitMinPageNo(b); });
+    }
+    render();
+  }
+  function reportOrder(){
+    var note='';
+    if(sortMode==='time'){
+      var withTime = pages.filter(function(p){ return typeof p.capturedAt==='number'; }).length;
+      if(withTime===pages.length && pages.length) note='✓ Ordered by the time each photo was taken.';
+      else if(withTime>0) note='Ordered by time taken. '+(pages.length-withTime)+' photo(s) had no date and were placed by file name.';
+      else note='No photo dates found — ordered by file name instead. (Screenshots and edited copies often lose the date.)';
+    }
+    $('orderNote').textContent = note;
+  }
+  $('sortTime').addEventListener('click', function(){ setSortMode('time'); applySort(); reportOrder(); });
+  $('sortName').addEventListener('click', function(){ setSortMode('name'); applySort(); $('orderNote').textContent='Ordered by file name.'; });
+  $('sortPage').addEventListener('click', function(){
+    setSortMode('page'); applySort();
+    var withNo = pages.filter(function(p){ return unitMinPageNo(p)!==Infinity; }).length;
+    $('orderNote').textContent = withNo? ('Ordered by page numbers read off the pages ('+withNo+' of '+pages.length+' photos had a readable number). Read the pages first for best results.')
+                                       : 'No page numbers detected yet — click “Read text from pages” first, then try again.';
+  });
+  $('clear').addEventListener('click', function(){ if(busy) return; pages=[]; render(); $('orderNote').textContent=''; $('results').classList.add('hide'); $('out').value=''; });
+
+  /* ---------- two-page spread toggle (global) ---------- */
+  $('splitAll').addEventListener('change', function(){
+    defaultSplit = this.checked;
+    pages.forEach(function(p){ if(p.split!==defaultSplit){ p.split=defaultSplit; resetPhoto(p); } });
+    render();
+    toast(defaultSplit? 'Every photo will split into left + right pages.' : 'Photos will be treated as single pages.');
+  });
+
+  /* ---------- OCR ---------- */
+  $('run').addEventListener('click', runOCR);
+  function setProg(pct, msg){
+    $('progWrap').classList.remove('hide');
+    $('progBar').style.width = Math.max(0,Math.min(100,pct)) + '%';
+    if(msg!=null) $('progText').textContent = msg;
+  }
+
+  function runOCR(){
+    if(busy || !pages.length) return;
+    if(typeof Tesseract==='undefined'){ toast('OCR engine failed to load — check your internet connection and reload.'); return; }
+    busy = true; render();
+    $('run').disabled = true; $('results').classList.add('hide');
+    var lang = $('lang').value || 'eng';
+    progressState = {base:0, total:outputUnits()};
+    setProg(2, 'Loading OCR engine (first run downloads ~15 MB)…');
+
+    var worker;
+    Tesseract.createWorker(lang, 1, {
+      logger: function(m){
+        if(!m || m.status==null) return;
+        if(m.status==='recognizing text'){
+          var overall = ((progressState.base + (m.progress||0)) / progressState.total) * 100;
+          setProg(overall, 'Reading page ' + (progressState.base+1) + ' of ' + progressState.total + ' — ' + Math.round((m.progress||0)*100) + '%');
+        } else if(/load|initializ|download/i.test(m.status)){
+          setProg(3, 'Preparing OCR engine… (' + m.status + ')');
+        }
+      }
+    }).then(function(w){
+      worker = w;
+      return processAll(w);
+    }).then(function(){
+      if(worker) return worker.terminate();
+    }).then(function(){
+      finishOCR();
+    }).catch(function(err){
+      console.error(err); busy=false; render();
+      $('progWrap').classList.add('hide');
+      toast('Something went wrong while reading the pages. See console for details.');
+    });
+  }
+
+  async function processAll(worker){
+    for(var i=0;i<pages.length;i++){
+      var p = pages[i];
+      if(p.status==='err'){ progressState.base += (p.split?2:1); continue; }
+      p.status='proc'; p.units=[]; render();
+      var src;
+      try { src = await decode(p.file); }
+      catch(e){ p.status='err'; p.err='Could not open this image.'; progressState.base += (p.split?2:1); render(); continue; }
+      var full = drawToCanvas(src, p.rotation, MAX_DIM);
+      if(src.close) try{src.close();}catch(e){}
+      var unitList = getUnits(full, p.split);
+      for(var u=0; u<unitList.length; u++){
+        var uc = unitList[u];
+        var jpeg = uc.canvas.toDataURL('image/jpeg', 0.82);
+        var data = {};
+        try { var r = await worker.recognize(uc.canvas, {}, {blocks:true, text:true}); data = r.data || {}; }
+        catch(e){ console.error('unit', i, u, e); }
+        var pg = detectPageNumber(data.text||'');
+        p.units.push({
+          text: data.text||'', blocks: data.blocks||null, jpeg: jpeg,
+          w: uc.canvas.width, h: uc.canvas.height, side: uc.side,
+          pageNo: pg?pg.n:null, pageStr: pg?pg.str:null, pageRoman: pg?!!pg.roman:false
+        });
+        progressState.base += 1;
+        render();
+      }
+      p.status='done'; render();
+    }
+  }
+
+  function finishOCR(){
+    busy=false;
+    var doneUnits=0, withNo=0, donePhotos=0;
+    pages.forEach(function(p){ if(p.status==='done'){ donePhotos++; (p.units||[]).forEach(function(u){ doneUnits++; if(typeof u.pageNo==='number') withNo++; }); } });
+    setProg(100, 'Done! Read ' + doneUnits + ' page' + (doneUnits===1?'':'s') + ' from ' + donePhotos + ' photo' + (donePhotos===1?'':'s') + (withNo? ('; found page numbers on '+withNo+'.') : '.'));
+    render();
+    $('out').value = buildText();
+    $('results').classList.remove('hide');
+    $('results').scrollIntoView({behavior:'smooth', block:'start'});
+    setTimeout(function(){ $('progWrap').classList.add('hide'); }, 1800);
+  }
+
+  /* ---------- page-number detection ---------- */
+  function romanToInt(s){
+    s = String(s).toUpperCase();
+    var map={I:1,V:5,X:10,L:50,C:100,D:500,M:1000}, total=0, prev=0;
+    for(var i=s.length-1;i>=0;i--){ var v=map[s[i]]; if(!v) return 0; if(v<prev) total-=v; else { total+=v; prev=v; } }
+    return total;
+  }
+  function intToRoman(n){
+    var t=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];
+    var out=''; for(var i=0;i<t.length;i++){ while(n>=t[i][0]){ out+=t[i][1]; n-=t[i][0]; } } return out;
+  }
+  function detectPageNumber(text){
+    if(!text) return null;
+    var lines = text.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+    if(!lines.length) return null;
+    var cands=[];
+    function check(line){
+      if(!line || line.length>18) return;
+      var m = line.match(/^(?:page\s+|p\.?\s*)?[\[\(\-–—\s]*([0-9]{1,4})[\]\)\-–—\.\s]*$/i);
+      if(m){ cands.push({n:parseInt(m[1],10), str:m[1], roman:false}); return; }
+      var r = line.match(/^[\[\(\-–—\s]*([ivxlcdm]{2,8})[\]\)\-–—\.\s]*$/i);
+      if(r){ var rs=r[1].toLowerCase(); var v=romanToInt(rs); if(v>0 && v<=100 && intToRoman(v)===rs) cands.push({n:v, str:rs, roman:true}); }
+    }
+    check(lines[lines.length-1]);
+    if(lines.length>1) check(lines[0]);
+    if(!cands.length) return null;
+    var arabic = cands.filter(function(c){return !c.roman;});
+    return arabic.length? arabic[0] : cands[0];
+  }
+
+  /* ---------- build combined text ---------- */
+  var textDirty=false;
+  function buildText(){
+    var markers = $('markers') ? $('markers').checked : true;
+    var parts=[], seq=0;
+    pages.forEach(function(p){
+      if(p.status!=='done' || !p.units) return;
+      p.units.forEach(function(u){
+        seq++;
+        var body=(u.text||'').replace(/\s+$/,'');
+        if(markers){
+          var label = u.pageStr ? ('Page '+u.pageStr) : ('Page '+seq);
+          parts.push('===== '+label+' =====\n'+body);
+        } else parts.push(body);
+      });
+    });
+    return parts.join('\n\n');
+  }
+  $('out').addEventListener('input', function(){ textDirty=true; });
+  $('markers').addEventListener('change', function(){
+    if(!textDirty){ $('out').value = buildText(); }
+    else toast('Your edits are kept — the marker setting applies next time text is regenerated.');
+  });
+
+  /* ---------- downloads ---------- */
+  function download(filename, text, mime){
+    var blob = new Blob([text], {type: mime||'text/plain;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a'); a.href=url; a.download=filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+  $('copy').addEventListener('click', function(){
+    var t=$('out').value;
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ toast('Copied all text.'); }, function(){ fallbackCopy(t); }); }
+    else fallbackCopy(t);
+  });
+  function fallbackCopy(t){ $('out').select(); try{document.execCommand('copy'); toast('Copied.');}catch(e){toast('Press Cmd+C to copy.');} }
+
+  $('dlTxt').addEventListener('click', function(){ download('book-text.txt', $('out').value, 'text/plain;charset=utf-8'); });
+  $('dlMd').addEventListener('click', function(){ download('book-text.md', $('out').value, 'text/markdown;charset=utf-8'); });
+
+  $('dlTextPdf').addEventListener('click', function(){
+    var jsPDF = window.jspdf && window.jspdf.jsPDF;
+    if(!jsPDF){ toast('PDF engine not loaded.'); return; }
+    var doc = new jsPDF({unit:'pt', format:'a4', compress:true});
+    var margin=48, pageW=595.28, pageH=841.89, y=margin, lh=15;
+    doc.setFont('helvetica','normal'); doc.setFontSize(11);
+    $('out').value.replace(/\r/g,'').split('\n').forEach(function(para){
+      var isMarker = /^=====\s*Page/.test(para);
+      if(isMarker){ doc.setFont('helvetica','bold'); doc.setFontSize(12); }
+      else { doc.setFont('helvetica','normal'); doc.setFontSize(11); }
+      var lines = doc.splitTextToSize(para.length?para:' ', pageW-margin*2);
+      for(var i=0;i<lines.length;i++){ if(y > pageH-margin){ doc.addPage(); y=margin; } doc.text(lines[i], margin, y); y+=lh; }
+    });
+    doc.save('book-text.pdf');
+    toast('Text PDF downloaded.');
+  });
+
+  $('dlScanPdf').addEventListener('click', function(){
+    var jsPDF = window.jspdf && window.jspdf.jsPDF;
+    if(!jsPDF){ toast('PDF engine not loaded.'); return; }
+    var units=[];
+    pages.forEach(function(p){ if(p.status==='done' && p.units){ p.units.forEach(function(u){ if(u.jpeg) units.push(u); }); } });
+    if(!units.length){ toast('Read the pages first.'); return; }
+    var doc=null;
+    units.forEach(function(u){
+      var W=595.28, H=W*(u.h/u.w);
+      if(!doc) doc=new jsPDF({unit:'pt', format:[W,H], compress:true});
+      else doc.addPage([W,H]);
+      try{ doc.addImage(u.jpeg,'JPEG',0,0,W,H,undefined,'FAST'); }catch(e){ console.error('addImage',e); }
+      addInvisibleLayer(doc, u, W/u.w, W, H);
+    });
+    doc.save('book-scanned.pdf');
+    toast('Searchable PDF downloaded.');
+  });
+
+  function addInvisibleLayer(doc, u, s, W, H){
+    doc.setTextColor(0,0,0);
+    var placed=false, blocks=u.blocks;
+    function word(w){
+      if(!w || !w.text || !w.text.trim() || !w.bbox) return;
+      var bb=w.bbox, fs=Math.max(1,(bb.y1-bb.y0)*s*0.92);
+      doc.setFontSize(fs);
+      try{ doc.text(String(w.text), bb.x0*s, bb.y1*s, {renderingMode:'invisible', baseline:'bottom'}); placed=true; }catch(e){}
+    }
+    if(Array.isArray(blocks)){
+      blocks.forEach(function(b){ (b.paragraphs||[]).forEach(function(par){ (par.lines||[]).forEach(function(ln){ (ln.words||[]).forEach(word); }); }); });
+    }
+    if(!placed && u.text){
+      doc.setFontSize(8);
+      var lines=doc.splitTextToSize(u.text, W-40), y=18;
+      for(var i=0;i<lines.length;i++){ if(y>H-8) break; try{ doc.text(lines[i],20,y,{renderingMode:'invisible',baseline:'bottom'}); }catch(e){} y+=9; }
+    }
+  }
+
+  setSortMode('time');
+  render();
+})();
+</script>
+</body>
+</html>

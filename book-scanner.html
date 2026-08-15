@@ -70,6 +70,11 @@
                border-radius:20px;padding:1px 6px;pointer-events:none;white-space:nowrap}
   .thumb .grab.manual{background:#ffd79a}
   .thumb .imgbox.split{touch-action:pan-y}
+  .thumb .cutrow{display:flex;align-items:center;gap:8px;padding:0 8px 8px;background:var(--panel)}
+  .thumb .cutrow input[type=range]{flex:1;margin:0;accent-color:#7cf0c8}
+  .thumb .cutrow .cv{font-size:11px;color:var(--muted);min-width:56px;text-align:right}
+  .thumb .cutrow.manual input[type=range]{accent-color:#ffd79a}
+  .thumb .cutrow.manual .cv{color:#ffd79a}
   .thumb .lr{position:absolute;font-size:11px;font-weight:800;color:#0b1020;background:rgba(124,240,200,.9);border-radius:6px;padding:0 5px;pointer-events:none}
   .thumb .lr.l{left:8px;top:50%;transform:translateY(-50%)} .thumb .lr.r{right:8px;top:50%;transform:translateY(-50%)}
   .thumb .lr.t{top:8px;left:50%;transform:translateX(-50%)} .thumb .lr.b{bottom:8px;left:50%;transform:translateX(-50%)}
@@ -197,6 +202,12 @@
         </button>
       </div>
       <div id="modeHint" class="muted" style="font-size:12.5px;margin-top:10px;line-height:1.5"></div>
+      <div id="allDirBox" class="row" style="margin-top:12px;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:12.5px;color:var(--text);font-weight:700">Cut them all:</span>
+        <button id="allAuto" class="btn sm on" type="button" title="Work out each photo on its own">Auto</button>
+        <button id="allLR" class="btn sm ghost" type="button" title="Every photo cuts left then right">⇄ Left | Right</button>
+        <button id="allTB" class="btn sm ghost" type="button" title="Every photo cuts top then bottom">⇅ Top | Bottom</button>
+      </div>
       <details id="advSplit" style="margin-top:10px">
         <summary style="font-size:12.5px;color:var(--muted);cursor:pointer">If a photo came out the other way round…</summary>
         <div class="row" style="margin-top:10px;gap:18px">
@@ -401,9 +412,13 @@
     $(id).addEventListener('change', function(){ syncCleanUI(); invalidateAll(); });
   });
   $('splitDir').addEventListener('change', function(){
+    var v = $('splitDir').value;
+    $('allAuto').classList.toggle('on', v==='auto'); $('allAuto').classList.toggle('ghost', v!=='auto');
+    $('allLR').classList.toggle('on', v==='lr');     $('allLR').classList.toggle('ghost', v!=='lr');
+    $('allTB').classList.toggle('on', v==='tb');     $('allTB').classList.toggle('ghost', v!=='tb');
     pages.forEach(function(p){ p.geom=null; });
     invalidateAll(); render();
-    pages.forEach(function(p){ if(!p.thumbCv) return; measurePhoto(p); });
+    remeasureAll();
     render();
   });
 
@@ -419,7 +434,7 @@
       : (isCjkLang(docLang) ? 'Lines read left to right.' : '');
     pages.forEach(function(p){ p.geom=null; });
     invalidateAll(); render();
-    pages.forEach(function(p){ if(!p.thumbCv) return; measurePhoto(p); });
+    remeasureAll();
     render();
   }
   $('lang').addEventListener('change', syncLang);
@@ -489,6 +504,44 @@
       try { return createImageBitmap(file).catch(viaImg); } catch(e2){ /* fall through */ }
     }
     return viaImg();
+  }
+  // With a couple of hundred photos held open at once a read can fail for reasons that
+  // have nothing to do with the file — the browser is simply out of room at that moment.
+  // Asking again a beat later usually works, and is a great deal better than telling
+  // someone their photo is broken when it is not.
+  // Measure everything again from the stored thumbnails, a handful at a time so a big
+  // batch does not lock the page up.
+  function remeasureAll(){
+    var queue = pages.slice(), n = 0;
+    (function step(){
+      var batch = queue.splice(0, 6);
+      if(!batch.length){ render(); return; }
+      var left = batch.length;
+      batch.forEach(function(p){
+        if(!p.thumb){ if(!--left) next(); return; }
+        var img = new Image();
+        img.onload = function(){
+          try {
+            var cv = document.createElement('canvas');
+            cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+            cv.getContext('2d').drawImage(img, 0, 0);
+            measurePhoto(p, cv);
+          } catch(e){}
+          if(!--left) next();
+        };
+        img.onerror = function(){ if(!--left) next(); };
+        img.src = p.thumb;
+      });
+      function next(){ n++; if(n%2===0) render(); setTimeout(step, 0); }
+    })();
+  }
+
+  function decodeHard(file){
+    return decode(file).catch(function(){
+      return new Promise(function(r){ setTimeout(r, 250); }).then(function(){ return decode(file); });
+    }).catch(function(){
+      return new Promise(function(r){ setTimeout(r, 900); }).then(function(){ return decode(file); });
+    });
   }
   function drawToCanvas(src, rotation, maxDim){
     var sw = src.width, sh = src.height;
@@ -1168,15 +1221,18 @@
   }
 
   function makeThumb(p){
-    decode(p.file).then(function(src){
+    decodeHard(p.file).then(function(src){
       var cv = drawToCanvas(src, p.rotation, 320);
       p.thumb = cv.toDataURL('image/jpeg', 0.7);
-      p.thumbCv = cv;
+      p.shape = [cv.width, cv.height];
       // A second, larger copy purely to decide the geometry, then thrown away. 320px is
       // enough to look at and not enough to measure.
       var big = drawToCanvas(src, p.rotation, 760);
       if(src.close) try{src.close();}catch(e){}
       measurePhoto(p, big);
+      // Nothing is kept but the little JPEG and the numbers taken off it. Holding a
+      // canvas per photo costs about half a megabyte each, which at two hundred photos
+      // is enough memory that the next photo you ask it to open cannot be read at all.
       render();
     }).catch(function(){
       p.status='err'; p.err='Could not open this image (if it is an iPhone HEIC file, convert it to JPG first).';
@@ -1187,7 +1243,7 @@
   // Cheap read of the thumbnail, just so the markers on each tile are right before
   // anything is run. The real pass measures the full-size photo again.
   function measurePhoto(p, bigger){
-    var src = bigger || p.thumbCv;
+    var src = bigger;
     if(!src) return;
     var cfg = cleanSettings();
     try {
@@ -1224,7 +1280,7 @@
     $('prevTitle').textContent = 'Clean-up preview — photo ' + (idx+1);
     $('prevBody').innerHTML = '<div class="muted" style="font-size:13px">Working…</div>';
     $('previewCard').scrollIntoView({behavior:'smooth', block:'center'});
-    decode(p.file).then(function(src){
+    decodeHard(p.file).then(function(src){
       var full = drawToCanvas(src, p.rotation, 1400);
       if(src.close) try{src.close();}catch(e){}
       var prep = prepareUnits(full, p, cfg);
@@ -1283,8 +1339,8 @@
       // portrait box gets its outer edges chopped off, which looks exactly like the app
       // is throwing away the edge of the page — and the split line and the L/R markers
       // then sit somewhere other than where the cut will actually fall.
-      var shape = (p.thumbCv && p.thumbCv.width && p.thumbCv.height)
-        ? ' style="aspect-ratio:'+p.thumbCv.width+'/'+p.thumbCv.height+'"' : '';
+      var shape = (p.shape && p.shape[0] && p.shape[1])
+        ? ' style="aspect-ratio:'+p.shape[0]+'/'+p.shape[1]+'"' : '';
 
       el.innerHTML =
         '<div class="imgbox'+(p.split?' split':'')+(p.split&&axis==='tb'?' tb':'')+'"'+shape+'>'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + turnTag + pageread + taken +'</div>'+
@@ -1297,7 +1353,16 @@
           '<button class="icon" data-act="prev" title="Preview what OCR will read">👁</button>'+
           '<button class="icon" data-act="del" title="Remove">✕</button>'+
           '<button class="icon" data-act="down" title="Move later">▶</button>'+
-        '</div>';
+        '</div>'+
+        // A slider as well as the draggable line: on a computer the line is a two-pixel
+        // target, and on a phone a press that lands slightly off just scrolls the list.
+        (p.split
+          ? '<div class="cutrow'+manual+'">'+
+              '<span class="cv" title="Where this photo is cut">'+(axis==='tb'?'↕ ':'↔ ')+pct+'%</span>'+
+              '<input type="range" class="cutslider" min="15" max="85" step="0.5" value="'+cutAt*100+'" '+
+                'aria-label="Where to cut this photo" />'+
+            '</div>'
+          : '');
 
       el.addEventListener('dragstart', function(){ dragIndex=idx; el.classList.add('dragging'); });
       el.addEventListener('dragend', function(){ el.classList.remove('dragging'); });
@@ -1321,7 +1386,12 @@
         };
         box.addEventListener('pointerdown', function(ev){
           if(busy) return;
-          if(Math.abs(frac(ev) - cutAt) > 0.12) return;      // not aiming at the line
+          // With a finger the press has to land near the line, or every attempt to
+          // scroll the list would drag a cut instead. A mouse has no such conflict, so
+          // it can grab the line from anywhere on the photo — a two-pixel target is not
+          // something anyone should have to hit.
+          var near = (ev.pointerType === 'mouse') ? 1 : 0.12;
+          if(Math.abs(frac(ev) - cutAt) > near) return;
           dragging = true;
           try{ box.setPointerCapture(ev.pointerId); }catch(e){}
           ev.preventDefault();
@@ -1347,13 +1417,40 @@
         box.addEventListener('pointercancel', stop);
       }
 
+      var slider = el.querySelector('.cutslider');
+      if(slider){
+        var showAt = function(f){
+          var pc = Math.round(f*1000)/10;
+          var line = el.querySelector('.cutline'), tag = el.querySelector('.grab'),
+              row = el.querySelector('.cutrow'), cv = el.querySelector('.cv');
+          if(line){ line.classList.add('manual'); line.style[axis==='tb'?'top':'left'] = pc+'%'; }
+          if(tag){ tag.classList.add('manual');
+                   tag.style[axis==='tb'?'top':'left'] = 'calc('+pc+'% - '+(axis==='tb'?9:18)+'px)'; }
+          if(row) row.classList.add('manual');
+          if(cv) cv.textContent = (axis==='tb'?'↕ ':'↔ ') + pc + '%';
+        };
+        slider.addEventListener('input', function(){
+          if(busy) return;
+          p.cut = Math.min(0.85, Math.max(0.15, parseFloat(slider.value)/100));
+          showAt(p.cut);
+        });
+        slider.addEventListener('change', function(){
+          if(busy) return;
+          resetPhoto(p); render();
+        });
+        slider.addEventListener('pointerdown', function(ev){ ev.stopPropagation(); });
+      }
+
       var dirBtn = el.querySelector('[data-act=dir]');
       if(dirBtn) dirBtn.addEventListener('click', function(e){
         e.stopPropagation();
         // Whatever it decided, this photo now cuts the other way and stays that way.
         p.dir = (axis==='tb') ? 'lr' : 'tb';
         p.cut = null;                     // a hand-placed line means nothing once the cut turns
-        resetPhoto(p); measurePhoto(p); render();
+        // You said which way; nothing needs measuring to know it.
+        if(p.geom){ p.geom.axis = p.dir; p.geom.at = 0.5; }
+        else p.geom = {orient:0, axis:p.dir, at:0.5, sides:sideLabels(p.dir, 0)};
+        resetPhoto(p); render();
         toast('Photo ' + (idx+1) + ' will cut ' + (p.dir==='tb' ? 'top ▸ bottom' : 'left ▸ right') + '.');
       });
       el.querySelector('[data-act=prev]').addEventListener('click', function(e){ e.stopPropagation(); showPreview(idx); });
@@ -1427,6 +1524,7 @@
     defaultSplit = !!spread;
     $('modeSingle').classList.toggle('on', !defaultSplit);
     $('modeSpread').classList.toggle('on', defaultSplit);
+    $('allDirBox').style.display = defaultSplit ? '' : 'none';
     $('modeHint').innerHTML = defaultSplit
       ? 'Turn the phone sideways so the two open pages fill the frame — the text comes out biggest that way, which is what OCR wants. Each photo becomes two pages, cut down the spine. <b>Shoot one upright with the book turned and that still works</b>: the app spots it, cuts top ▸ bottom instead, and stands the words up before reading.'
       : 'One page filling the frame, phone upright. Nothing gets cut in half. <b>A page shot sideways still works</b> — it gets turned upright before reading.';
@@ -1447,6 +1545,25 @@
     if(!pages.length){ toast('Add a photo first, then I can show you.'); return; }
     showPreview(0);
   });
+  // One press for the whole batch. When every photo was shot the same way, being asked
+  // to correct them one at a time is worse than not detecting anything at all.
+  function setAllDir(v){
+    if(busy) return;
+    $('splitDir').value = v;
+    $('allAuto').classList.toggle('on', v==='auto'); $('allAuto').classList.toggle('ghost', v!=='auto');
+    $('allLR').classList.toggle('on', v==='lr');     $('allLR').classList.toggle('ghost', v!=='lr');
+    $('allTB').classList.toggle('on', v==='tb');     $('allTB').classList.toggle('ghost', v!=='tb');
+    // "All" means all — anything set on a single photo is cleared, or the button would
+    // silently miss the very photos you had already tried to fix by hand.
+    pages.forEach(function(p){ p.dir=null; p.cut=null; });
+    $('splitDir').dispatchEvent(new Event('change', {bubbles:true}));
+    toast(v==='auto' ? 'Back to working out each photo on its own.'
+        : ('Every photo will cut ' + (v==='tb' ? 'top ▸ bottom' : 'left ▸ right') + '.'));
+  }
+  $('allAuto').addEventListener('click', function(){ setAllDir('auto'); });
+  $('allLR').addEventListener('click', function(){ setAllDir('lr'); });
+  $('allTB').addEventListener('click', function(){ setAllDir('tb'); });
+
   $('modeSingle').addEventListener('click', function(){ if(!busy) setMode(false, true); });
   $('modeSpread').addEventListener('click', function(){ if(!busy) setMode(true, true); });
 
@@ -1529,7 +1646,7 @@
     if(!cfg.on || !cfg.autorot || !pages.length) return null;
     for(var i=0;i<pages.length && i<3;i++){
       var p=pages[i], src=null;
-      try { src = await decode(p.file); } catch(e){ continue; }
+      try { src = await decodeHard(p.file); } catch(e){ continue; }
       var full = drawToCanvas(src, p.rotation, 2400);
       if(src.close) try{src.close();}catch(e){}
       var base, g, det;
@@ -1613,7 +1730,7 @@
       if(p.status==='err'){ progressState.base += (p.split?2:1); continue; }
       p.status='proc'; p.units=[]; render();
       var src;
-      try { src = await decode(p.file); }
+      try { src = await decodeHard(p.file); }
       catch(e){ p.status='err'; p.err='Could not open this image.'; progressState.base += (p.split?2:1); render(); continue; }
       var full = drawToCanvas(src, p.rotation, p.split ? SPLIT_MAX_DIM : MAX_DIM);
       if(src.close) try{src.close();}catch(e){}

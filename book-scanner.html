@@ -45,6 +45,7 @@
   select,input[type=text]{
     background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;
   }
+  input[type=range]{accent-color:var(--accent2);width:150px}
   label.field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
   .thumb{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:grab}
@@ -52,8 +53,11 @@
   .thumb .imgbox{position:relative;aspect-ratio:3/4;background:#0c0f1c;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .thumb img{width:100%;height:100%;object-fit:cover;display:block}
   .thumb .imgbox.split::after{content:'';position:absolute;top:0;bottom:0;left:50%;width:0;border-left:2px dashed rgba(124,240,200,.9);transform:translateX(-1px);pointer-events:none}
-  .thumb .lr{position:absolute;top:50%;transform:translateY(-50%);font-size:11px;font-weight:800;color:#0b1020;background:rgba(124,240,200,.9);border-radius:6px;padding:0 5px;pointer-events:none}
-  .thumb .lr.l{left:8px} .thumb .lr.r{right:8px}
+  .thumb .imgbox.split.tb::after{top:50%;bottom:auto;left:0;right:0;width:auto;height:0;border-left:0;border-top:2px dashed rgba(124,240,200,.9);transform:translateY(-1px)}
+  .thumb .lr{position:absolute;font-size:11px;font-weight:800;color:#0b1020;background:rgba(124,240,200,.9);border-radius:6px;padding:0 5px;pointer-events:none}
+  .thumb .lr.l{left:8px;top:50%;transform:translateY(-50%)} .thumb .lr.r{right:8px;top:50%;transform:translateY(-50%)}
+  .thumb .lr.t{top:8px;left:50%;transform:translateX(-50%)} .thumb .lr.b{bottom:8px;left:50%;transform:translateX(-50%)}
+  .thumb .turn{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(10,12,24,.78);color:#ffd79a;border:1px solid rgba(255,215,154,.4);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;pointer-events:none}
   .thumb .pagenum{position:absolute;top:6px;left:6px;background:rgba(10,12,24,.82);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px}
   .thumb .badge{position:absolute;top:6px;right:6px;font-size:11px;padding:2px 7px;border-radius:20px;font-weight:700}
   .badge.wait{background:rgba(154,163,199,.25);color:#cdd4f5}
@@ -78,17 +82,22 @@
   .steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .step{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
   .split-box{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(124,240,200,.06),transparent)}
+  .clean-box{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(108,140,255,.08),transparent)}
+  .prevgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px}
+  .prevcell{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px}
+  .prevcell h4{margin:0 0 8px;font-size:12.5px;color:var(--muted);font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+  .prevcell img{width:100%;display:block;border-radius:8px;background:#fff}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>📖 Book Scanner <span class="muted" style="font-size:15px;font-weight:400">— photos → text &amp; PDF</span></h1>
-    <p>Photograph book pages in order, drop them in, and get clean text plus a searchable PDF. Pages auto-order by the time each photo was taken. Shooting the book open flat? Turn on two-page spreads and each photo splits into a left and right page. Everything runs privately in your browser; nothing is uploaded.</p>
+    <p>Photograph book pages in order, drop them in, and get clean text plus a searchable PDF. Photos are cleaned up before reading — uneven light and gutter shadow are flattened out, small tilts straightened, edges trimmed — and garbled lines picked up from the facing page or the background are filtered out of the result. Pages auto-order by the time each photo was taken. Everything runs privately in your browser; nothing is uploaded.</p>
     <div class="steps">
       <span class="step">1 · Add photos (any order)</span>
       <span class="step">2 · Auto-ordered by time taken</span>
-      <span class="step">3 · Read text (OCR)</span>
+      <span class="step">3 · Clean up + read text (OCR)</span>
       <span class="step">4 · Download text + PDF</span>
     </div>
   </header>
@@ -115,7 +124,19 @@
             <option value="por">Portuguese</option>
             <option value="nld">Dutch</option>
             <option value="lat">Latin</option>
+            <option value="eng+chi_sim">English + Chinese characters (simplified)</option>
+            <option value="eng+chi_tra">English + Chinese characters (traditional)</option>
+            <option value="eng+jpn">English + Japanese characters</option>
+            <option value="jpn_vert">日本語 — Japanese, vertical (縦書き)</option>
+            <option value="jpn">日本語 — Japanese, horizontal (横書き)</option>
+            <option value="chi_tra_vert">中文 — Chinese traditional, vertical</option>
+            <option value="chi_tra">中文 — Chinese traditional, horizontal</option>
+            <option value="chi_sim_vert">中文 — Chinese simplified, vertical</option>
+            <option value="chi_sim">中文 — Chinese simplified, horizontal</option>
+            <option value="kor_vert">한국어 — Korean, vertical</option>
+            <option value="kor">한국어 — Korean, horizontal</option>
           </select>
+          <small id="langNote" class="muted"></small>
         </label>
         <label class="field">Order pages by
           <div class="row" style="gap:6px">
@@ -134,12 +155,60 @@
     <div class="split-box">
       <label class="row" style="gap:10px;font-size:13.5px;color:var(--text);align-items:flex-start">
         <input type="checkbox" id="splitAll" style="margin-top:3px" />
-        <span>📖 <b>Two-page spreads</b> — split every photo down the middle into a <b>left</b> page then a <b>right</b> page (left is read first). Use this when you photograph the book lying open. <span class="muted">You can also flip this for a single photo with its “L|R” button — handy when the cover or a single page is mixed in.</span></span>
+        <span>📖 <b>Two-page spreads</b> — cut every photo in half so the two open pages come out as two pages of text. <b>Which way it cuts is worked out for you</b>: hold the phone upright over a book turned sideways and it splits <b>top ▸ bottom</b>; shoot the spread the wide way and it splits <b>left ▸ right</b>. Sideways pages are turned upright before reading. <span class="muted">Each photo shows its own markers below, and you can flip a single photo on or off with its split button — handy when the cover is mixed in.</span></span>
       </label>
+      <div class="row" style="margin-top:12px;gap:18px">
+        <label class="field">Cut direction
+          <select id="splitDir">
+            <option value="auto" selected>Auto — detect it per photo</option>
+            <option value="tb">Always top ▸ bottom (phone held upright)</option>
+            <option value="lr">Always left ▸ right (shot the wide way)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="clean-box">
+      <label class="row" style="gap:10px;font-size:13.5px;color:var(--text);align-items:flex-start">
+        <input type="checkbox" id="cleanOn" checked style="margin-top:3px" />
+        <span>✨ <b>Clean up photos before reading</b> — flattens uneven lighting and gutter shadow, straightens small tilts and trims the edges. This is what stops the facing page, the shadow in the spine and the table underneath from turning into gibberish.</span>
+      </label>
+      <div id="cleanOpts" class="row" style="margin-top:12px;gap:18px">
+        <label class="field">Strength
+          <select id="cleanMode">
+            <option value="auto" selected>Auto — even out lighting</option>
+            <option value="strong">Strong — force black &amp; white</option>
+          </select>
+        </label>
+        <label class="field">Trim edges — <span id="trimVal">3%</span>
+          <input type="range" id="trim" min="0" max="15" step="1" value="3" />
+        </label>
+        <label class="field">Trim gutter (inner edge of a spread) — <span id="gutVal">4%</span>
+          <input type="range" id="gutter" min="0" max="15" step="1" value="4" />
+        </label>
+        <label class="field">&nbsp;
+          <div class="row" style="gap:14px;font-size:13px;color:var(--text)">
+            <label class="row" style="gap:7px"><input type="checkbox" id="deskew" checked /> Straighten tilt</label>
+            <label class="row" style="gap:7px"><input type="checkbox" id="autopage" checked /> Find page edges</label>
+            <label class="row" style="gap:7px"><input type="checkbox" id="autorot" checked /> Turn sideways pages upright</label>
+          </div>
+        </label>
+      </div>
+      <div class="hint">Not sure it's cropping in the right place? Hit <b>👁</b> on any photo below to see exactly what the OCR will be handed before you run the whole book.</div>
     </div>
 
     <div id="orderNote" class="hint"></div>
     <div id="grid" class="grid"></div>
+  </div>
+
+  <!-- PREVIEW -->
+  <div id="previewCard" class="card hide">
+    <div class="row between">
+      <strong id="prevTitle">Clean-up preview</strong>
+      <button id="prevClose" class="btn sm ghost" type="button">Close</button>
+    </div>
+    <div id="prevBody" class="prevgrid"></div>
+    <div class="hint">Left is your photo as shot; right is what the OCR engine actually reads. If real text is being cut off, lower “Trim edges”, or turn off “Find page edges”.</div>
   </div>
 
   <!-- STEP 2: run -->
@@ -169,13 +238,22 @@
         <button id="dlScanPdf" class="btn sm primary" type="button">⬇ Searchable PDF</button>
       </div>
     </div>
-    <label class="row" style="gap:8px;margin:12px 0 4px;font-size:13px;color:var(--muted)">
-      <input type="checkbox" id="markers" checked /> Add page markers to the text (uses the real page number when it was read off the page)
-    </label>
+    <div class="row" style="gap:18px;margin:12px 0 4px;font-size:13px;color:var(--muted)">
+      <label class="row" style="gap:8px">
+        <input type="checkbox" id="markers" checked /> Add page markers (uses the real page number when it was read off the page)
+      </label>
+      <label class="row" style="gap:8px">
+        <input type="checkbox" id="dropJunk" checked /> Remove garbled lines
+      </label>
+      <span id="junkNote" class="muted"></span>
+    </div>
     <textarea id="out" spellcheck="false" placeholder="Your text will appear here after reading the pages. You can edit it before downloading."></textarea>
     <div class="hint">
       <b>Searchable PDF</b> = looks exactly like your photos (spreads become two pages), but you can select, search &amp; copy the text.<br/>
       <b>Text / Markdown / Text&nbsp;PDF</b> = the clean extracted words only — best for pasting into AI tools, code, or documents. Edits you make above are included in these three.
+    </div>
+    <div id="cjkNote" class="hint hide" style="border-color:#7a5c1e;background:#2a2312">
+      <b>Japanese, Chinese or Korean characters detected.</b> A PDF's built-in fonts have no glyphs for these scripts, so those particular characters are left out of both PDFs rather than written as garbage — everything else goes in as normal. The <b>.txt</b> and <b>.md</b> downloads are UTF-8 and hold every character exactly, so use those for anything you feed to code or AI.
     </div>
   </div>
 
@@ -198,7 +276,40 @@
   var busy = false;
   var sortMode = 'time';       // 'time' | 'name' | 'page' | null(manual)
   var defaultSplit = false;
+  var orientFlip = null;       // null = go on the ink; true/false once a reading trial has settled it
   var progressState = {base:0, total:1};
+
+  /* ---------- which way the writing runs ----------
+     Everything downstream assumes English until told otherwise: lines stacked down the
+     page, read left to right, words made of letters. Japanese and Chinese set in the
+     traditional way break all three of those at once — the type runs in columns, the
+     columns run right to left, and a single character is a whole word. So the script is
+     kept here, next to the photos, and consulted wherever one of those assumptions bites. */
+  var CJK_G  = /[぀-ヿ㐀-䶿一-鿿豈-﫿ｦ-ﾟ가-힯]/g;   // kana, ideographs, hangul
+  var docLang = 'eng';
+  function langParts(l){ return String(l||'eng').split('+').filter(Boolean); }
+  function isVertLang(l){ return langParts(l).some(function(p){ return /_vert$/.test(p); }); }
+  function isCjkLang(l){ return langParts(l).some(function(p){ return /^(jpn|chi_sim|chi_tra|kor)(_vert)?$/.test(p); }); }
+  // An English book quoting Chinese is still an English book: the lines run across the
+  // page and the letters still have ascenders. Only a book set wholly in CJK gives up
+  // those signals, so the checks that switch them off ask this, not isCjkLang.
+  function isCjkOnlyLang(l){ return isCjkLang(l) && !langParts(l).some(function(p){ return !/^(jpn|chi_sim|chi_tra|kor)(_vert)?$/.test(p); }); }
+  function stripCjk(s){ return String(s==null?'':s).replace(CJK_G, '').replace(/[ \t]{2,}/g, ' ').replace(/\s+$/, ''); }
+  function cjkCount(s){ var m = String(s||'').match(CJK_G); return m ? m.length : 0; }
+
+  // Tesseract puts a space after every character it reads in CJK, which is not how the
+  // language is written and makes the text worse for anything that consumes it later.
+  // Close up the gaps between characters, but leave the ones doing real work around a
+  // latin word or a number.
+  var CJK_TOK = '[぀-ヿ㐀-䶿一-鿿豈-﫿ｦ-ﾟ가-힯。、．，「」『』（）〔〕・…—ー〜！？：；]';
+  var CJK_GAP = new RegExp('(' + CJK_TOK + ')[ \\t]+(?=' + CJK_TOK + ')', 'g');
+  function tidyCjkSpacing(s){
+    s = String(s == null ? '' : s);
+    if(cjkCount(s) < 2) return s;
+    var prev;
+    do { prev = s; s = s.replace(CJK_GAP, '$1'); } while(s !== prev);   // gaps can overlap
+    return s;
+  }
 
   var $ = function(id){ return document.getElementById(id); };
   var grid = $('grid'), fileInput = $('file'), drop = $('drop');
@@ -208,6 +319,58 @@
   function toast(msg){
     var t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+  }
+
+  /* ---------- clean-up settings ---------- */
+  function cleanSettings(){
+    return {
+      on: $('cleanOn').checked,
+      mode: $('cleanMode').value,
+      trim: (parseFloat($('trim').value)||0)/100,
+      gutter: (parseFloat($('gutter').value)||0)/100,
+      deskew: $('deskew').checked,
+      autopage: $('autopage').checked,
+      autorot: $('autorot').checked,
+      splitDir: $('splitDir').value
+    };
+  }
+  function syncCleanUI(){
+    $('trimVal').textContent = $('trim').value + '%';
+    $('gutVal').textContent = $('gutter').value + '%';
+    $('cleanOpts').style.opacity = $('cleanOn').checked ? '1' : '.4';
+    $('cleanOpts').style.pointerEvents = $('cleanOn').checked ? 'auto' : 'none';
+  }
+  ['cleanOn','cleanMode','trim','gutter','deskew','autopage','autorot'].forEach(function(id){
+    $(id).addEventListener('input', function(){ syncCleanUI(); invalidateAll(); });
+    $(id).addEventListener('change', function(){ syncCleanUI(); invalidateAll(); });
+  });
+  $('splitDir').addEventListener('change', function(){
+    pages.forEach(function(p){ p.geom=null; });
+    invalidateAll(); render();
+    pages.forEach(function(p){ if(!p.thumbCv) return; measurePhoto(p); });
+    render();
+  });
+
+  /* ---------- language ----------
+     Changing the script changes which way the app expects the type to run, so every
+     photo has to be measured again — the markers on the thumbnails would otherwise be
+     left describing a page turned the wrong way. */
+  function syncLang(){
+    docLang = $('lang').value || 'eng';
+    var vert = isVertLang(docLang);
+    $('langNote').textContent = vert
+      ? 'Columns read right to left, so the right-hand page of a spread is read first.'
+      : (isCjkLang(docLang) ? 'Lines read left to right.' : '');
+    pages.forEach(function(p){ p.geom=null; });
+    invalidateAll(); render();
+    pages.forEach(function(p){ if(!p.thumbCv) return; measurePhoto(p); });
+    render();
+  }
+  $('lang').addEventListener('change', syncLang);
+  function invalidateAll(){
+    var any=false;
+    pages.forEach(function(p){ if(p.status==='done'){ any=true; } });
+    if(any){ pages.forEach(function(p){ if(p.status==='done') resetPhoto(p); }); render(); }
   }
 
   /* ---------- add files ---------- */
@@ -252,16 +415,24 @@
 
   /* ---------- decode + orient + rotate + crop ---------- */
   function decode(file){
-    if(window.createImageBitmap){
-      try { return createImageBitmap(file, {imageOrientation:'from-image'}); }
-      catch(e){ return createImageBitmap(file); }
+    // <img> + object URL: works everywhere, and applies EXIF orientation like the option below
+    function viaImg(){
+      return new Promise(function(res,rej){
+        var img=new Image(), url=URL.createObjectURL(file);
+        img.onload=function(){ URL.revokeObjectURL(url); res(img); };
+        img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('This file could not be read as an image.')); };
+        img.src=url;
+      });
     }
-    return new Promise(function(res,rej){
-      var img=new Image(), url=URL.createObjectURL(file);
-      img.onload=function(){ URL.revokeObjectURL(url); res(img); };
-      img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('decode')); };
-      img.src=url;
-    });
+    if(window.createImageBitmap){
+      var p=null;
+      try { p = createImageBitmap(file, {imageOrientation:'from-image'}); } catch(e){ p = null; }
+      // the option is unsupported on some browsers, and it REJECTS rather than throwing —
+      // so fall back at the promise level, then to <img> as a last resort.
+      if(p && p.then) return p.catch(function(){ return createImageBitmap(file); }).catch(viaImg);
+      try { return createImageBitmap(file).catch(viaImg); } catch(e2){ /* fall through */ }
+    }
+    return viaImg();
   }
   function drawToCanvas(src, rotation, maxDim){
     var sw = src.width, sh = src.height;
@@ -277,22 +448,527 @@
     return cv;
   }
   function cropCanvas(src,x,y,w,h){
+    x=Math.max(0,Math.round(x)); y=Math.max(0,Math.round(y));
+    w=Math.max(1,Math.min(Math.round(w), src.width-x)); h=Math.max(1,Math.min(Math.round(h), src.height-y));
     var c=document.createElement('canvas'); c.width=w; c.height=h;
     c.getContext('2d').drawImage(src, x,y,w,h, 0,0,w,h);
     return c;
   }
-  function getUnits(full, split){
-    if(!split) return [{canvas:full, side:''}];
-    var w=full.width, h=full.height, mid=Math.round(w/2);
-    return [ {canvas:cropCanvas(full,0,0,mid,h), side:'L'},
-             {canvas:cropCanvas(full,mid,0,w-mid,h), side:'R'} ];
+
+  /* =========================================================
+     IMAGE CLEAN-UP  (all of this runs before OCR sees a page)
+     ========================================================= */
+
+  function grayOf(cv){
+    var w=cv.width, h=cv.height;
+    var ctx=cv.getContext('2d',{willReadFrequently:true});
+    var d=ctx.getImageData(0,0,w,h).data, g=new Uint8Array(w*h);
+    for(var i=0,j=0;j<g.length;i+=4,j++){ g[j]=(d[i]*77 + d[i+1]*150 + d[i+2]*29)>>8; }
+    return {w:w,h:h,g:g};
+  }
+
+  function downsampleGray(gr, targetMax){
+    var f = Math.max(1, Math.round(Math.max(gr.w,gr.h)/targetMax));
+    if(f<=1) return {w:gr.w, h:gr.h, g:gr.g, f:1};
+    var w=Math.max(1,Math.floor(gr.w/f)), h=Math.max(1,Math.floor(gr.h/f)), out=new Uint8Array(w*h);
+    for(var y=0;y<h;y++){
+      for(var x=0;x<w;x++){
+        var sum=0, n=0, y0=y*f, x0=x*f, dy, dx, sy, sx;
+        for(dy=0;dy<f;dy++){ sy=y0+dy; if(sy>=gr.h) break;
+          for(dx=0;dx<f;dx++){ sx=x0+dx; if(sx>=gr.w) break; sum+=gr.g[sy*gr.w+sx]; n++; } }
+        out[y*w+x] = n ? (sum/n)|0 : 255;
+      }
+    }
+    return {w:w, h:h, g:out, f:f};
+  }
+
+  // separable running-sum box blur (local mean) — used to model the lighting
+  function boxBlur(src,w,h,r){
+    var tmp=new Float32Array(w*h), out=new Float32Array(w*h);
+    var pre=new Float32Array(Math.max(w,h)+1);
+    var x,y,a,b,row;
+    for(y=0;y<h;y++){
+      row=y*w;
+      for(x=0;x<w;x++) pre[x+1]=pre[x]+src[row+x];
+      for(x=0;x<w;x++){ a=x-r; if(a<0)a=0; b=x+r; if(b>w-1)b=w-1; tmp[row+x]=(pre[b+1]-pre[a])/(b-a+1); }
+    }
+    for(x=0;x<w;x++){
+      for(y=0;y<h;y++) pre[y+1]=pre[y]+tmp[y*w+x];
+      for(y=0;y<h;y++){ a=y-r; if(a<0)a=0; b=y+r; if(b>h-1)b=h-1; out[y*w+x]=(pre[b+1]-pre[a])/(b-a+1); }
+    }
+    return out;
+  }
+
+  function otsu(hist,total){
+    var sum=0,i; for(i=0;i<256;i++) sum+=i*hist[i];
+    var sumB=0,wB=0,wF=0,varMax=-1,thr=128;
+    for(i=0;i<256;i++){
+      wB+=hist[i]; if(!wB) continue;
+      wF=total-wB; if(wF<=0) break;
+      sumB+=i*hist[i];
+      var mB=sumB/wB, mF=(sum-sumB)/wF, vb=wB*wF*(mB-mF)*(mB-mF);
+      if(vb>varMax){ varMax=vb; thr=i; }
+    }
+    return thr;
+  }
+
+  function longestRun(arr, thr){
+    var best=null, bs=0, st=-1, i;
+    for(i=0;i<arr.length;i++){
+      if(arr[i]>=thr){ if(st<0) st=i; }
+      else if(st>=0){ if(i-st>bs){ bs=i-st; best=[st,i-1]; } st=-1; }
+    }
+    if(st>=0 && arr.length-st>bs){ best=[st,arr.length-1]; }
+    return best;
+  }
+
+  function pct(arr, p){
+    var c=Array.prototype.slice.call(arr).sort(function(a,b){return a-b;});
+    var i=Math.min(c.length-1, Math.max(0, Math.round((c.length-1)*p)));
+    return c[i];
+  }
+
+  // Find the paper rectangle (bright region) as fractions of the canvas. null = don't crop.
+  function autoPageBox(cv){
+    var gr=grayOf(cv), s=downsampleGray(gr,300), w=s.w, h=s.h, n=w*h, i;
+    if(w<20||h<20) return null;
+    var hist=new Array(256); for(i=0;i<256;i++) hist[i]=0;
+    for(i=0;i<n;i++) hist[s.g[i]]++;
+    var thr=otsu(hist,n);
+    var colF=new Float64Array(w), rowF=new Float64Array(h), x, y;
+    for(y=0;y<h;y++){
+      var row=y*w, c=0;
+      for(x=0;x<w;x++){ if(s.g[row+x]>=thr){ c++; colF[x]++; } }
+      rowF[y]=c/w;
+    }
+    for(x=0;x<w;x++) colF[x]/=h;
+
+    // A heading bar, a photo plate or just a dense line of text pulls the local
+    // bright-fraction down, which would otherwise chop the page in half. So judge each
+    // profile against its own peak (a page filling 40% of the frame is still a page)
+    // and close short gaps before taking the longest run.
+    var xr=paperRun(colF, w), yr=paperRun(rowF, h);
+    if(!xr||!yr) return null;
+
+    var bx=xr[0]/w, by=yr[0]/h, bw=(xr[1]-xr[0]+1)/w, bh=(yr[1]-yr[0]+1)/h;
+    if(bw<0.35 || bh<0.35) return null;          // suspiciously aggressive — bail out
+    if(bw>0.985 && bh>0.985) return null;        // nothing worth cropping
+
+    // Final safety net: we are only allowed to cut away something markedly darker than
+    // the page. If the strips we'd discard are as bright as the paper, we misread the
+    // photo — leave it alone rather than slicing text off.
+    var inSum=0, inN=0, outSum=0, outN=0;
+    var X0=xr[0], X1=xr[1], Y0=yr[0], Y1=yr[1];
+    for(y=0;y<h;y++){
+      var r2=y*w, inRow = (y>=Y0 && y<=Y1);
+      for(x=0;x<w;x++){
+        var v=s.g[r2+x];
+        if(inRow && x>=X0 && x<=X1){ inSum+=v; inN++; } else { outSum+=v; outN++; }
+      }
+    }
+    if(!inN) return null;
+    if(outN){
+      var inMean=inSum/inN, outMean=outSum/outN;
+      if(outMean > inMean*0.72) return null;     // the "background" isn't dark — don't crop
+    }
+
+    var pad=0.006;                               // give the page edge a little breathing room
+    var x0=Math.max(0,bx-pad), y0=Math.max(0,by-pad);
+    var x1=Math.min(1,bx+bw+pad), y1=Math.min(1,by+bh+pad);
+    return {x:x0, y:y0, w:x1-x0, h:y1-y0};
+  }
+
+  // longest bright run in a profile, judged relative to the profile's own peak,
+  // with gaps up to 8% of the dimension bridged (headings, plates, dense text)
+  function paperRun(prof, n){
+    var peak=pct(prof,0.9);
+    if(peak<0.15) return null;                   // no convincing bright region
+    var cut=peak*0.55, gap=Math.max(2, Math.round(n*0.08));
+    var bin=new Uint8Array(n), i, j, last=-1;
+    for(i=0;i<n;i++) bin[i] = prof[i]>=cut ? 1 : 0;
+    for(i=0;i<n;i++){
+      if(bin[i]){
+        if(last>=0 && i-last-1>0 && i-last-1<=gap){ for(j=last+1;j<i;j++) bin[j]=1; }
+        last=i;
+      }
+    }
+    var best=null, bs=0, st=-1;
+    for(i=0;i<n;i++){
+      if(bin[i]){ if(st<0) st=i; }
+      else if(st>=0){ if(i-st>bs){ bs=i-st; best=[st,i-1]; } st=-1; }
+    }
+    if(st>=0 && n-st>bs) best=[st,n-1];
+    return best;
+  }
+
+  /* =========================================================
+     WHICH WAY UP, AND WHICH WAY DOES THE SPINE RUN
+     ---------------------------------------------------------
+     A phone held upright over an open book gives a tall photo with the two
+     pages stacked and the words running sideways. Held the wide way it gives
+     the familiar side-by-side spread. Both have to work without being told.
+     ========================================================= */
+
+  // Rotate by a multiple of 90°, swapping the canvas dimensions. Lossless.
+  function rot90n(cv, deg){
+    var d=((Math.round(deg/90)*90)%360+360)%360;
+    if(!d) return cv;
+    var w=cv.width, h=cv.height, swap=(d===90||d===270);
+    var out=document.createElement('canvas');
+    out.width = swap?h:w; out.height = swap?w:h;
+    var ctx=out.getContext('2d');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,out.width,out.height);
+    ctx.translate(out.width/2, out.height/2);
+    ctx.rotate(d*Math.PI/180);
+    ctx.drawImage(cv, -w/2, -h/2);
+    return out;
+  }
+  function flipAxis(a){ return a==='lr' ? 'tb' : 'lr'; }
+
+  // Binarised ink map of the middle of a canvas (margins would skew the profiles).
+  // Everything here is measured against the paper immediately around it, not against
+  // the photo as a whole: a shadow in the gutter, a dark desk creeping in at the edge
+  // or one side of the page catching the light would otherwise read as acres of ink.
+  function inkMap(cv, target){
+    var mx=Math.round(cv.width*0.08), my=Math.round(cv.height*0.08);
+    var mid = (cv.width-2*mx > 30 && cv.height-2*my > 30)
+      ? cropCanvas(cv, mx, my, cv.width-2*mx, cv.height-2*my) : cv;
+    var gr=grayOf(mid), s=downsampleGray(gr, target||520), w=s.w, h=s.h, n=w*h, i;
+    var f=new Float32Array(n);
+    for(i=0;i<n;i++) f[i]=s.g[i];
+    var bg=boxBlur(f, w, h, Math.max(6, Math.round(Math.max(w,h)/12)));
+    var rel=new Float32Array(n), sum=0;
+    for(i=0;i<n;i++){ var b=bg[i]; rel[i] = b>1 ? f[i]/b : 1; sum+=rel[i]; }
+    var thr=(sum/n)*0.88;
+    var bin=new Uint8Array(n), ink=0;
+    for(i=0;i<n;i++){ if(rel[i]<thr){ bin[i]=1; ink++; } }
+    return {w:w, h:h, bin:bin, ink:ink};
+  }
+
+  // How strongly the ink stacks into stripes along one axis. Lines of type give a
+  // spiky profile across them and a smooth one along them, so the bigger number wins.
+  // The slow drift is taken out first: a spine shadow, a dark desk edge or a curled
+  // page is one broad bump, and without this it reads as a giant line of type.
+  function lineness(m, axis){
+    var w=m.w, h=m.h, bin=m.bin, x, y, i, r;
+    var len = (axis==='rows') ? h : w, prof=new Float32Array(len);
+    if(axis==='rows'){
+      for(y=0;y<h;y++){ r=y*w; var c=0; for(x=0;x<w;x++) c+=bin[r+x]; prof[y]=c; }
+    } else {
+      for(y=0;y<h;y++){ r=y*w; for(x=0;x<w;x++) prof[x]+=bin[r+x]; }
+    }
+    var s=0; for(i=0;i<len;i++) s+=prof[i];
+    if(s<=0 || len<8) return 0;
+    var mean=s/len;
+    var sm=boxBlur(prof, len, 1, Math.max(2, Math.round(len/16)));
+    var v=0;
+    for(i=0;i<len;i++){ var d=prof[i]-sm[i]; v+=d*d; }
+    return Math.sqrt(v/len)/mean;            // ripple against the mean — scale free
+  }
+
+  // Right way up, or upside down? English has far more ascenders (b d f h k l t
+  // and every capital) than descenders (g j p q y), so there is more ink above the
+  // body of a line than below it. Positive = upright.
+  function ascenderBias(m){
+    var w=m.w, h=m.h, bin=m.bin, x, y, i;
+    var prof=new Float64Array(h);
+    for(y=0;y<h;y++){ var r=y*w, c=0; for(x=0;x<w;x++) c+=bin[r+x]; prof[y]=c; }
+    // Judge the lines against each other, not against the margins: most of a page is
+    // blank, so a percentile over the whole height just measures the white space.
+    var inked=[];
+    for(y=0;y<h;y++) if(prof[y]>0) inked.push(prof[y]);
+    if(inked.length < 10) return 0;
+    inked.sort(function(a,b){ return a-b; });
+    var peak=inked[Math.floor(inked.length*0.85)];
+    if(peak<=1) return 0;
+    var hi=peak*0.55;                        // the solid body of a line
+    var lo=Math.max(1, peak*0.14);           // ascenders, descenders, the odd stray mark
+    var cores=[], st=-1;
+    for(y=0;y<h;y++){
+      if(prof[y]>=hi){ if(st<0) st=y; }
+      else if(st>=0){ cores.push([st,y-1]); st=-1; }
+    }
+    if(st>=0) cores.push([st,h-1]);
+    cores = cores.filter(function(c){ return c[1]-c[0] >= 1; });
+    if(cores.length<3) return 0;             // not enough lines to judge
+    var above=0, below=0, used=0;
+    for(i=0;i<cores.length;i++){
+      var c=cores[i];
+      var lim = i>0 ? cores[i-1][1] : -1;
+      var a=0;
+      for(y=c[0]-1; y>lim && y>=0 && prof[y]>=lo; y--) a+=prof[y];
+      var lim2 = i<cores.length-1 ? cores[i+1][0] : h;
+      var b=0;
+      for(y=c[1]+1; y<lim2 && y<h && prof[y]>=lo; y++) b+=prof[y];
+      above+=a; below+=b; used++;
+    }
+    var t=above+below;
+    if(t < peak*0.5 || !used) return 0;      // nothing outside the bodies to go on
+    return (above-below)/t;
+  }
+
+  // Degrees clockwise this canvas must be turned for the words to sit upright.
+  function orientDetail(cv){
+    var m=inkMap(cv, 520), frac=m.ink/(m.w*m.h);
+    if(frac < 0.004) return {orient:0, sideways:false, bias:0, blank:true, inkFrac:frac};
+    var lc=lineness(m,'cols'), lr=lineness(m,'rows');
+    // Type stacks into stripes across the way it reads. English lines stack down the
+    // page, so upright English ripples across the rows; traditional Japanese runs in
+    // columns, so upright Japanese ripples across the columns instead — the same test,
+    // read the other way round. Get this backwards and every page comes out on its side.
+    var vert = isVertLang(docLang);
+    var sideways = vert ? (lr > lc*1.12) : (lc > lr*1.12);
+    // Ascenders and descenders are a Latin habit. Nothing in kana or hanzi hangs below
+    // the line the way a 'g' does, so there is no up/down signal in the ink at all and
+    // the reading trial has to settle it on its own.
+    var bias = isCjkOnlyLang(docLang) ? 0
+             : ascenderBias(sideways ? inkMap(rot90n(cv,90), 520) : m);
+    var orient = sideways ? (bias>=0?90:270) : (bias>=0?0:180);
+    return {orient:orient, sideways:sideways, bias:bias, blank:false, inkFrac:frac, lineCols:lc, lineRows:lr};
+  }
+  function orientOf(cv){ return orientDetail(cv).orient; }
+
+  // Which way up, judged well away from the spine. The shadow in the gutter is the
+  // one thing on a spread that genuinely looks like an enormous line of type, so when
+  // we already know where it runs we simply don't look at it. The half with more ink
+  // wins, which keeps a near-blank chapter opener from casting the deciding vote.
+  function orientOfPhoto(cv, axis){
+    var w=cv.width, h=cv.height;
+    if(axis!=='lr' && axis!=='tb') return orientDetail(cv);
+    if((axis==='tb' ? h : w) < 140) return orientDetail(cv);
+    var a, b;
+    if(axis==='tb'){
+      var cut=Math.round(h*0.42), rest=Math.round(h*0.58);
+      a=cropCanvas(cv, 0, 0, w, cut); b=cropCanvas(cv, 0, rest, w, h-rest);
+    } else {
+      var cx=Math.round(w*0.42), rx=Math.round(w*0.58);
+      a=cropCanvas(cv, 0, 0, cx, h); b=cropCanvas(cv, rx, 0, w-rx, h);
+    }
+    var da=orientDetail(a), db=orientDetail(b);
+    if(da.blank && db.blank) return orientDetail(cv);
+    if(da.blank) return db;
+    if(db.blank) return da;
+    return (db.inkFrac > da.inkFrac) ? db : da;
+  }
+
+  // Sideways-or-not is a solid geometric fact. Right-way-up-or-upside-down rests on a
+  // much thinner signal, and it is the same answer for every photo in one sitting — so
+  // once a reading trial has settled it, that answer overrides the ink for the whole run.
+  function orientAngle(det){
+    if(det.blank) return 0;
+    var flip = (orientFlip === null) ? (det.bias < 0) : orientFlip;
+    return ((det.sideways ? 90 : 0) + (flip ? 180 : 0)) % 360;
+  }
+
+  // One place that answers both questions about a photo, in the frame it was shot in.
+  function photoGeom(cv, cfg, willSplit){
+    var forced = (cfg.splitDir==='lr' || cfg.splitDir==='tb') ? cfg.splitDir : null;
+    var axis = willSplit ? splitAxisOf(cv, forced) : null;
+    var det = (cfg.on && cfg.autorot) ? orientOfPhoto(cv, axis)
+                                      : {orient:0, sideways:false, bias:0, blank:false, inkFrac:0};
+    return {axis: axis || 'lr', det: det};
+  }
+
+  // Strength of a broad dark valley across the middle — the shadow in the spine.
+  // 'v' looks for a vertical gutter (pages side by side), 'h' for a horizontal one.
+  function valleyScore(cv, axis){
+    var gr=grayOf(cv), s=downsampleGray(gr,240), w=s.w, h=s.h, x, y, i;
+    var len = (axis==='v') ? w : h;
+    if(len<24 || w<8 || h<8) return 0;
+    var prof=new Float32Array(len);
+    if(axis==='v'){
+      for(y=0;y<h;y++){ var r=y*w; for(x=0;x<w;x++) prof[x]+=s.g[r+x]; }
+      for(x=0;x<w;x++) prof[x]/=h;
+    } else {
+      for(y=0;y<h;y++){ var r2=y*w, c=0; for(x=0;x<w;x++) c+=s.g[r2+x]; prof[y]=c/w; }
+    }
+    // A spine shadow is broad; a line of type is not. Blur away the type.
+    var sm=boxBlur(prof, len, 1, Math.max(1, Math.round(len*0.03)));
+    var mid=len/2, band=Math.max(2, Math.round(len*0.16));
+    var lo=Math.max(0,Math.round(mid-band)), hi=Math.min(len-1,Math.round(mid+band));
+    var minV=Infinity;
+    for(i=lo;i<=hi;i++){ if(sm[i]<minV) minV=sm[i]; }
+    var outs=[];
+    for(i=0;i<len;i++){ if(i<lo||i>hi) outs.push(sm[i]); }
+    if(!outs.length || !isFinite(minV)) return 0;
+    outs.sort(function(a,b){ return a-b; });
+    var ref=outs[Math.floor(outs.length*0.6)];
+    if(ref<=1) return 0;
+    return Math.max(0, (ref-minV)/ref);
+  }
+
+  // 'lr' = cut down the middle, 'tb' = cut across the middle.
+  function splitAxisOf(cv, forced){
+    if(forced==='lr' || forced==='tb') return forced;
+    var v=valleyScore(cv,'v'), hz=valleyScore(cv,'h');
+    if(v>0.035 || hz>0.035){
+      if(v > hz*1.25) return 'lr';
+      if(hz > v*1.25) return 'tb';
+    }
+    return cv.width >= cv.height ? 'lr' : 'tb';   // otherwise cut the long way
+  }
+
+  // Name the two halves the way they appeared in the photo, in reading order.
+  function sideLabels(axis, orient){
+    var swapped = (orient===90 || orient===270);
+    var asShot = swapped ? flipAxis(axis) : axis;
+    if(asShot==='lr') return (orient===180) ? ['R','L'] : ['L','R'];
+    if(orient===90) return ['B','T'];   // turning the photo clockwise brings the bottom page to the left
+    return ['T','B'];
+  }
+  var SIDE_WORD = {L:'left', R:'right', T:'top', B:'bottom'};
+
+  // Skew angle in degrees, found by maximising the sharpness of the horizontal ink profile.
+  function estimateSkew(cv){
+    var gr=grayOf(cv), s=downsampleGray(gr,500), w=s.w, h=s.h, n=w*h, i;
+    if(w<40||h<40) return 0;
+    var sum=0; for(i=0;i<n;i++) sum+=s.g[i];
+    var thr=(sum/n)*0.82;
+    var bin=new Uint8Array(n), ink=0;
+    for(i=0;i<n;i++){ if(s.g[i]<thr){ bin[i]=1; ink++; } }
+    if(ink < n*0.005) return 0;                  // basically blank
+    var best=0, bestScore=-1;
+    for(var a=-6; a<=6.0001; a+=0.5){
+      var sc=profileScore(bin,w,h,a);
+      if(sc>bestScore){ bestScore=sc; best=a; }
+    }
+    return best;
+  }
+  function profileScore(bin,w,h,deg){
+    var t=Math.tan(deg*Math.PI/180);
+    var pad=Math.ceil(Math.abs(t)*w/2)+2, len=h+2*pad;
+    var prof=new Float64Array(len), cx=w/2, x, y;
+    for(y=0;y<h;y++){
+      var row=y*w;
+      for(x=0;x<w;x++){
+        if(bin[row+x]){
+          var yy=(y + t*(x-cx) + pad + 0.5)|0;
+          if(yy>=0 && yy<len) prof[yy]++;
+        }
+      }
+    }
+    var s=0, s2=0, i;
+    for(i=0;i<len;i++){ s+=prof[i]; s2+=prof[i]*prof[i]; }
+    var m=s/len;
+    return s2/len - m*m;                         // variance: peaks when lines are level
+  }
+  function rotateCanvas(cv, deg){
+    if(!deg) return cv;
+    var w=cv.width, h=cv.height;
+    var out=document.createElement('canvas'); out.width=w; out.height=h;
+    var ctx=out.getContext('2d');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h);
+    ctx.translate(w/2,h/2); ctx.rotate(deg*Math.PI/180); ctx.drawImage(cv,-w/2,-h/2);
+    return out;
+  }
+
+  // Divide out the lighting, then stretch contrast. 'strong' also hard-binarises.
+  function cleanCanvas(cv, mode){
+    var gr=grayOf(cv), w=gr.w, h=gr.h;
+    var small=downsampleGray(gr,320);
+    var r=Math.max(2, Math.round(Math.max(small.w,small.h)*0.06));
+    var srcF=new Float32Array(small.w*small.h);
+    for(var k=0;k<srcF.length;k++) srcF[k]=small.g[k];
+    var bg=boxBlur(srcF, small.w, small.h, r);
+    var out=document.createElement('canvas'); out.width=w; out.height=h;
+    var ctx=out.getContext('2d');
+    var img=ctx.createImageData(w,h), d=img.data;
+    var f=small.f, lo=95, hi=238, span=255/(hi-lo);
+    for(var y=0;y<h;y++){
+      var sy=(y/f)|0; if(sy>small.h-1) sy=small.h-1;
+      var srow=sy*small.w, row=y*w;
+      for(var x=0;x<w;x++){
+        var sx=(x/f)|0; if(sx>small.w-1) sx=small.w-1;
+        var m=bg[srow+sx]; if(m<24) m=24;
+        var v=gr.g[row+x]*255/m;
+        if(v>255) v=255;
+        v=(v-lo)*span;
+        if(v<0) v=0; else if(v>255) v=255;
+        if(mode==='strong') v = v<128?0:255;
+        var o=(row+x)*4;
+        d[o]=d[o+1]=d[o+2]=v; d[o+3]=255;
+      }
+    }
+    ctx.putImageData(img,0,0);
+    return out;
+  }
+
+  /* ---------- build the OCR units for one photo ---------- */
+
+  // Trim the desk and the outer margins away before anything else looks at the photo.
+  function preCrop(full, cfg){
+    var base = full;
+    if(!cfg.on) return base;
+    if(cfg.autopage){
+      var box = autoPageBox(full);
+      if(box) base = cropCanvas(full, box.x*full.width, box.y*full.height, box.w*full.width, box.h*full.height);
+    }
+    if(cfg.trim>0){
+      var tx=base.width*cfg.trim, ty=base.height*cfg.trim;
+      if(base.width-2*tx > 40 && base.height-2*ty > 40) base = cropCanvas(base, tx, ty, base.width-2*tx, base.height-2*ty);
+    }
+    return base;
+  }
+
+  // Returns {units:[{color, ocr, side}], orient, axis}. Each unit's two canvases share
+  // pixel dimensions, so word boxes line up with the image.
+  function prepareUnits(full, p, cfg){
+    var base = preCrop(full, cfg);
+
+    // Read the geometry off the photo exactly as it was shot — where the spine runs,
+    // and which way up the words are — then stand the whole thing upright. Everything
+    // downstream can assume ordinary left-to-right lines after that, which is also the
+    // only thing Tesseract can read.
+    var g = photoGeom(base, cfg, !!p.split);
+    var orient = orientAngle(g.det);
+    if(orient) base = rot90n(base, orient);
+
+    // Turning the photo turns the spine with it.
+    var axis = !p.split ? 'lr' : ((orient===90 || orient===270) ? flipAxis(g.axis) : g.axis);
+    var halves;
+    if(p.split){
+      var w=base.width, h=base.height;
+      var names = sideLabels(axis, orient);
+      if(axis==='tb'){
+        var midY=Math.round(h/2), gy = cfg.on ? Math.round(h*cfg.gutter/2) : 0;
+        if(midY-gy < 40) gy = 0;
+        halves = [ {canvas:cropCanvas(base, 0, 0, w, midY-gy), side:names[0]},
+                   {canvas:cropCanvas(base, 0, midY+gy, w, h-midY-gy), side:names[1]} ];
+      } else {
+        var midX=Math.round(w/2), gx = cfg.on ? Math.round(w*cfg.gutter/2) : 0;
+        if(midX-gx < 40) gx = 0;
+        halves = [ {canvas:cropCanvas(base, 0, 0, midX-gx, h), side:names[0]},
+                   {canvas:cropCanvas(base, midX+gx, 0, w-midX-gx, h), side:names[1]} ];
+      }
+    } else {
+      halves = [{canvas:base, side:''}];
+    }
+    var sides = halves.map(function(u){ return u.side; });   // where each half sits, for the badges
+
+    // A book set in columns opens the other way: the right-hand page of a spread is the
+    // one you read first, and the left-hand page follows it. Each half keeps its own
+    // label — only the order they're read in changes.
+    if(p.split && isVertLang(docLang)) halves = halves.slice().reverse();
+
+    var units = halves.map(function(u){
+      var color = u.canvas;
+      if(cfg.on && cfg.deskew){
+        var ang = estimateSkew(color);
+        if(Math.abs(ang) >= 0.4) color = rotateCanvas(color, ang);
+      }
+      var ocr = cfg.on ? cleanCanvas(color, cfg.mode) : color;
+      return {color:color, ocr:ocr, side:u.side};
+    });
+    return {units:units, orient:orient, axis:axis, axisShot:g.axis, sides:sides};
   }
 
   function makeThumb(p){
     decode(p.file).then(function(src){
       var cv = drawToCanvas(src, p.rotation, 320);
       p.thumb = cv.toDataURL('image/jpeg', 0.7);
+      p.thumbCv = cv;
       if(src.close) try{src.close();}catch(e){}
+      measurePhoto(p);
       render();
     }).catch(function(){
       p.status='err'; p.err='Could not open this image (if it is an iPhone HEIC file, convert it to JPG first).';
@@ -300,8 +976,51 @@
     });
   }
 
+  // Cheap read of the thumbnail, just so the markers on each tile are right before
+  // anything is run. The real pass measures the full-size photo again.
+  function measurePhoto(p){
+    if(!p.thumbCv) return;
+    var cfg = cleanSettings();
+    try {
+      var g = photoGeom(p.thumbCv, cfg, true);
+      var orient = orientAngle(g.det);
+      var rotAxis = (orient===90 || orient===270) ? flipAxis(g.axis) : g.axis;
+      p.geom = {orient:orient, axis:g.axis, sides:sideLabels(rotAxis, orient)};
+    } catch(e){ p.geom = null; }
+  }
+
   /* ---------- reset when a photo's geometry changes ---------- */
   function resetPhoto(p){ if(p.status==='done'||p.status==='proc'){ p.status='wait'; } p.units=null; }
+
+  /* ---------- clean-up preview ---------- */
+  function showPreview(idx){
+    var p = pages[idx];
+    if(!p){ return; }
+    var cfg = cleanSettings();
+    $('previewCard').classList.remove('hide');
+    $('prevTitle').textContent = 'Clean-up preview — photo ' + (idx+1);
+    $('prevBody').innerHTML = '<div class="muted" style="font-size:13px">Working…</div>';
+    $('previewCard').scrollIntoView({behavior:'smooth', block:'center'});
+    decode(p.file).then(function(src){
+      var full = drawToCanvas(src, p.rotation, 1400);
+      if(src.close) try{src.close();}catch(e){}
+      var prep = prepareUnits(full, p, cfg);
+      var turned = prep.orient ? (' · turned ' + prep.orient + '° upright') : '';
+      var html = '<div class="prevcell"><h4>Your photo'+turned+'</h4><img src="'+full.toDataURL('image/jpeg',0.75)+'" alt=""></div>';
+      prep.units.forEach(function(u, i){
+        var which = u.side ? (' — ' + SIDE_WORD[u.side] + ' page (read ' + (i===0?'first':'second') + ')') : '';
+        html += '<div class="prevcell"><h4>What OCR reads'+which+'</h4><img src="'+u.ocr.toDataURL('image/jpeg',0.75)+'" alt=""></div>';
+      });
+      $('prevBody').innerHTML = html;
+    }).catch(function(err){
+      var why = (err && err.message) ? (' — ' + String(err.message).slice(0,140)) : '';
+      var d = document.createElement('div');
+      d.className = 'muted'; d.style.fontSize = '13px';
+      d.textContent = 'Could not open this photo' + why;
+      $('prevBody').innerHTML = ''; $('prevBody').appendChild(d);
+    });
+  }
+  $('prevClose').addEventListener('click', function(){ $('previewCard').classList.add('hide'); });
 
   /* ---------- render grid ---------- */
   var dragIndex = null;
@@ -320,15 +1039,22 @@
       var nums = pageNumsOf(p);
       var pageread = nums.length? '<span class="pageread" title="Page number(s) read from this photo">p.'+nums.join('/')+'</span>' : '';
       var taken = (typeof p.capturedAt==='number') ? '<span class="taken" title="Time this photo was taken">'+fmtTime(p.capturedAt)+'</span>' : '';
-      var splitOverlay = p.split ? '<span class="lr l">L</span><span class="lr r">R</span>' : '';
+      var axis = (p.geom && p.geom.axis) || 'lr';
+      var turnedBy = (p.geom && p.geom.orient) || 0;
+      var splitOverlay = p.split
+        ? (axis==='tb' ? '<span class="lr t">T</span><span class="lr b">B</span>'
+                       : '<span class="lr l">L</span><span class="lr r">R</span>')
+        : '';
+      var turnTag = (turnedBy && !p.split) ? '<span class="turn">↻ '+turnedBy+'°</span>' : '';
 
       el.innerHTML =
-        '<div class="imgbox'+(p.split?' split':'')+'">'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + pageread + taken +'</div>'+
+        '<div class="imgbox'+(p.split?' split':'')+(p.split&&axis==='tb'?' tb':'')+'">'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + turnTag + pageread + taken +'</div>'+
         '<span class="pagenum">'+(idx+1)+'</span>'+ badge +
         '<div class="tools">'+
           '<button class="icon" data-act="up" title="Move earlier">◀</button>'+
           '<button class="icon" data-act="rot" title="Rotate">⟳</button>'+
-          '<button class="icon '+(p.split?'act':'')+'" data-act="split" title="Split this photo into left + right pages">L|R</button>'+
+          '<button class="icon '+(p.split?'act':'')+'" data-act="split" title="'+(axis==='tb'?'Split this photo into a top page then a bottom page':'Split this photo into a left page then a right page')+'">'+(axis==='tb'?'T|B':'L|R')+'</button>'+
+          '<button class="icon" data-act="prev" title="Preview what OCR will read">👁</button>'+
           '<button class="icon" data-act="del" title="Remove">✕</button>'+
           '<button class="icon" data-act="down" title="Move later">▶</button>'+
         '</div>';
@@ -343,6 +1069,7 @@
       el.querySelector('[data-act=del]').addEventListener('click', function(e){ e.stopPropagation(); pages.splice(idx,1); render(); });
       el.querySelector('[data-act=rot]').addEventListener('click', function(e){ e.stopPropagation(); p.rotation=(p.rotation+90)%360; p.thumb=''; resetPhoto(p); render(); makeThumb(p); });
       el.querySelector('[data-act=split]').addEventListener('click', function(e){ e.stopPropagation(); p.split=!p.split; resetPhoto(p); render(); });
+      el.querySelector('[data-act=prev]').addEventListener('click', function(e){ e.stopPropagation(); showPreview(idx); });
 
       if(p.status==='err' && p.err){ el.title=p.err; }
       grid.appendChild(el);
@@ -403,14 +1130,20 @@
     $('orderNote').textContent = withNo? ('Ordered by page numbers read off the pages ('+withNo+' of '+pages.length+' photos had a readable number). Read the pages first for best results.')
                                        : 'No page numbers detected yet — click “Read text from pages” first, then try again.';
   });
-  $('clear').addEventListener('click', function(){ if(busy) return; pages=[]; render(); $('orderNote').textContent=''; $('results').classList.add('hide'); $('out').value=''; });
+  $('clear').addEventListener('click', function(){ if(busy) return; pages=[]; render(); $('orderNote').textContent=''; $('results').classList.add('hide'); $('previewCard').classList.add('hide'); $('out').value=''; });
 
   /* ---------- two-page spread toggle (global) ---------- */
   $('splitAll').addEventListener('change', function(){
     defaultSplit = this.checked;
     pages.forEach(function(p){ if(p.split!==defaultSplit){ p.split=defaultSplit; resetPhoto(p); } });
     render();
-    toast(defaultSplit? 'Every photo will split into left + right pages.' : 'Photos will be treated as single pages.');
+    if(!defaultSplit){ toast('Photos will be treated as single pages.'); return; }
+    var tb=0, lr=0;
+    pages.forEach(function(p){ if(p.geom){ (p.geom.axis==='tb'?tb++:lr++); } });
+    toast(tb&&!lr ? 'Every photo will split top ▸ bottom.'
+        : lr&&!tb ? 'Every photo will split left ▸ right.'
+        : tb||lr  ? ('Splitting each photo the way it was shot — ' + tb + ' top ▸ bottom, ' + lr + ' left ▸ right.')
+        : 'Every photo will split into two pages.');
   });
 
   /* ---------- OCR ---------- */
@@ -427,8 +1160,11 @@
     busy = true; render();
     $('run').disabled = true; $('results').classList.add('hide');
     var lang = $('lang').value || 'eng';
+    docLang = lang;
     progressState = {base:0, total:outputUnits()};
-    setProg(2, 'Loading OCR engine (first run downloads ~15 MB)…');
+    setProg(2, isCjkLang(lang)
+      ? 'Loading OCR engine and the Japanese/Chinese character set (first run downloads ~30 MB)…'
+      : 'Loading OCR engine (first run downloads ~15 MB)…');
 
     var worker;
     Tesseract.createWorker(lang, 1, {
@@ -443,7 +1179,16 @@
       }
     }).then(function(w){
       worker = w;
-      return processAll(w);
+      // Tell the engine the type runs in columns. Without this it hunts for horizontal
+      // lines, finds none, and returns a page of nothing.
+      if(isVertLang(lang)){
+        return w.setParameters({ tessedit_pageseg_mode: '5' })
+                .catch(function(){})            // older builds name it differently; not fatal
+                .then(function(){ return w; });
+      }
+      return w;
+    }).then(function(w){
+      return calibrateOrientation(w, cleanSettings()).then(function(){ return processAll(w); });
     }).then(function(){
       if(worker) return worker.terminate();
     }).then(function(){
@@ -451,11 +1196,67 @@
     }).catch(function(err){
       console.error(err); busy=false; render();
       $('progWrap').classList.add('hide');
-      toast('Something went wrong while reading the pages. See console for details.');
+      toast(!worker
+        ? 'Could not load the character set for that language — check your connection, or try the horizontal version of it.'
+        : 'Something went wrong while reading the pages. See console for details.');
     });
   }
 
+  function nextFrame(){ return new Promise(function(r){ setTimeout(r, 0); }); }
+
+  /* ---------- which end is the top? ----------
+     The stripe test says whether the words run sideways, but not which way round.
+     Ascenders normally settle it. When they don't, read one photo both ways up and
+     keep whichever produced real words — one decision then covers the whole batch. */
+  async function calibrateOrientation(worker, cfg){
+    orientFlip = null;
+    if(!cfg.on || !cfg.autorot || !pages.length) return null;
+    for(var i=0;i<pages.length && i<3;i++){
+      var p=pages[i], src=null;
+      try { src = await decode(p.file); } catch(e){ continue; }
+      var full = drawToCanvas(src, p.rotation, 1100);
+      if(src.close) try{src.close();}catch(e){}
+      var base, det;
+      try { base = preCrop(full, cfg); det = photoGeom(base, cfg, !!p.split).det; } catch(e){ continue; }
+      if(det.blank) continue;
+
+      setProg(4, 'Working out which way up your photos are…');
+      await nextFrame();
+
+      // Stand the photo up the way the stripes say, then read it both ways up. Ascenders
+      // are only a hint; actual words on the page are the proof, so we always ask.
+      var up = det.sideways ? 90 : 0, a, b;
+      try {
+        a = cleanCanvas(rot90n(base, up), cfg.mode);
+        b = cleanCanvas(rot90n(base, (up+180)%360), cfg.mode);
+      } catch(e){ continue; }
+      var sa = await probeScore(worker, a), sb = await probeScore(worker, b);
+      if(sa < 6 && sb < 6){
+        // Nothing readable either way. If the ink is shouting, believe it and stop;
+        // otherwise this photo has no opinion worth having — try the next one.
+        if(Math.abs(det.bias) >= 0.35){
+          orientFlip = (det.bias < 0);
+          return {settledBy:'ascenders', flip:orientFlip, bias:det.bias, photo:i};
+        }
+        continue;
+      }
+      orientFlip = (sb > sa*1.15);
+      return {settledBy:'trial', flip:orientFlip, sideways:det.sideways, scoreAsIs:sa, scoreFlipped:sb, photo:i};
+    }
+    return null;
+  }
+  async function probeScore(worker, cv){
+    try {
+      var r = await worker.recognize(cv, {}, {blocks:true, text:true});
+      var d = r.data || {};
+      var conf = (typeof d.confidence==='number') ? d.confidence : 0;
+      var words = String(d.text||'').split(/\s+/).filter(function(t){ return wordLike(t); }).length;
+      return words * Math.max(0, Math.min(100, conf)) / 100;
+    } catch(e){ return 0; }
+  }
+
   async function processAll(worker){
+    var cfg = cleanSettings();
     for(var i=0;i<pages.length;i++){
       var p = pages[i];
       if(p.status==='err'){ progressState.base += (p.split?2:1); continue; }
@@ -465,17 +1266,31 @@
       catch(e){ p.status='err'; p.err='Could not open this image.'; progressState.base += (p.split?2:1); render(); continue; }
       var full = drawToCanvas(src, p.rotation, MAX_DIM);
       if(src.close) try{src.close();}catch(e){}
-      var unitList = getUnits(full, p.split);
+
+      if(cfg.on){
+        setProg((progressState.base/progressState.total)*100, 'Cleaning up photo ' + (i+1) + ' of ' + pages.length + '…');
+        await nextFrame();
+      }
+      var unitList;
+      try {
+        var prep = prepareUnits(full, p, cfg);
+        unitList = prep.units;
+        p.geom = {orient:prep.orient, axis:prep.axisShot, sides:prep.sides};
+      }
+      catch(e){ console.error('clean-up', i, e); unitList = [{color:full, ocr:full, side:''}]; }
+
       for(var u=0; u<unitList.length; u++){
         var uc = unitList[u];
-        var jpeg = uc.canvas.toDataURL('image/jpeg', 0.82);
+        var jpeg = uc.color.toDataURL('image/jpeg', 0.82);
         var data = {};
-        try { var r = await worker.recognize(uc.canvas, {}, {blocks:true, text:true}); data = r.data || {}; }
+        try { var r = await worker.recognize(uc.ocr, {}, {blocks:true, text:true}); data = r.data || {}; }
         catch(e){ console.error('unit', i, u, e); }
-        var pg = detectPageNumber(data.text||'');
+        var lines = extractLines(data);
+        var kept = lines.filter(function(ln){ return !ln.junk; });
+        var pg = detectPageNumber(kept.map(function(ln){ return ln.text; }).join('\n')) || detectPageNumber(data.text||'');
         p.units.push({
-          text: data.text||'', blocks: data.blocks||null, jpeg: jpeg,
-          w: uc.canvas.width, h: uc.canvas.height, side: uc.side,
+          text: data.text||'', lines: lines, jpeg: jpeg,
+          w: uc.color.width, h: uc.color.height, side: uc.side,
           pageNo: pg?pg.n:null, pageStr: pg?pg.str:null, pageRoman: pg?!!pg.roman:false
         });
         progressState.base += 1;
@@ -492,9 +1307,137 @@
     setProg(100, 'Done! Read ' + doneUnits + ' page' + (doneUnits===1?'':'s') + ' from ' + donePhotos + ' photo' + (donePhotos===1?'':'s') + (withNo? ('; found page numbers on '+withNo+'.') : '.'));
     render();
     $('out').value = buildText();
+    updateJunkNote();
     $('results').classList.remove('hide');
     $('results').scrollIntoView({behavior:'smooth', block:'start'});
     setTimeout(function(){ $('progWrap').classList.add('hide'); }, 1800);
+  }
+
+  /* =========================================================
+     JUNK-LINE FILTER
+     ========================================================= */
+  var COMMON_SHORT = {a:1,i:1,am:1,an:1,as:1,at:1,be:1,by:1,do:1,go:1,he:1,if:1,in:1,is:1,it:1,me:1,my:1,no:1,of:1,oh:1,ok:1,on:1,or:1,so:1,to:1,up:1,us:1,we:1,ye:1,
+    the:1,and:1,but:1,for:1,not:1,you:1,her:1,his:1,she:1,him:1,had:1,has:1,was:1,are:1,its:1,out:1,who:1,all:1,one:1,our:1,can:1,may:1,new:1,now:1,old:1,see:1,two:1,
+    way:1,day:1,get:1,how:1,man:1,too:1,any:1,say:1,let:1,put:1,end:1,why:1,yet:1,own:1,off:1,ago:1,she:1,nor:1,per:1,via:1,yes:1,eat:1,air:1,arm:1,eye:1,ear:1,sun:1,
+    sea:1,sky:1,red:1,big:1,few:1,far:1,low:1,top:1,use:1,her:1,was:1,did:1,got:1,saw:1,run:1,cut:1,set:1,sit:1,lie:1,lay:1,job:1,car:1,bag:1,box:1,cup:1,key:1,map:1};
+
+  function wordLike(tok){
+    var raw = String(tok);
+    // One kanji can be a whole word, and CJK doesn't put spaces between them anyway,
+    // so anything carrying a real character counts. Checked before the strip below,
+    // which would otherwise throw every non-Latin character away.
+    if(cjkCount(raw) > 0) return true;
+    var w = raw.replace(/^[^A-Za-z0-9]+/,'').replace(/[^A-Za-z0-9]+$/,'');
+    if(!w) return false;
+    if(/^[0-9]+$/.test(w)) return true;
+    if(!/^[A-Za-z][A-Za-z'’\-]*$/.test(w)) return false;
+    var lw = w.toLowerCase().replace(/['’\-]/g,'');
+    if(!lw) return false;
+    if(lw.length<=3 && COMMON_SHORT[lw]) return true;
+    if(lw.length<3) return false;
+    if(!/[aeiouy]/.test(lw)) return false;
+    if(/(.)\1\1/.test(lw)) return false;
+    if(/[bcdfghjklmnpqrstvwxz]{5,}/.test(lw)) return false;
+    return true;
+  }
+
+  function looksLikePageNumber(s){
+    s = String(s||'').trim();
+    if(!s || s.length>18) return false;
+    if(/^(?:page\s+|p\.?\s*)?[\[\(\-–—\s]*[0-9]{1,4}[\]\)\-–—\.\s]*$/i.test(s)) return true;
+    var r = s.match(/^[\[\(\-–—\s]*([ivxlcdm]{2,8})[\]\)\-–—\.\s]*$/i);
+    if(r){ var rs=r[1].toLowerCase(), v=romanToInt(rs); return v>0 && v<=100 && intToRoman(v)===rs; }
+    return false;
+  }
+
+  function isJunkLine(text, conf){
+    var s = String(text||'').trim();
+    if(!s) return false;
+    if(looksLikePageNumber(s)) return false;          // never throw away a folio
+
+    // A CJK line fails every test below for reasons that have nothing to do with it being
+    // bad: no spaces, so it's one enormous "word"; no vowels; and to a rule counting
+    // A–Z it is 100% symbols. Judge it on the only thing that transfers — whether the
+    // engine had any confidence in what it read.
+    var cjk = cjkCount(s), dense = s.replace(/\s/g,'').length;
+    if(cjk >= 2 && cjk >= dense*0.3){
+      // The bar is low on purpose. Tesseract is far less sure of itself on kana and
+      // hanzi than on Latin type — a perfectly good line often scores in the thirties —
+      // and a half-right line of Japanese is still worth keeping. Only bin the hopeless.
+      return (typeof conf === 'number') && conf < 22;
+    }
+
+    var tokens = s.split(/\s+/).filter(Boolean);
+    var letters = (s.match(/[A-Za-z]/g)||[]).length;
+    var digits  = (s.match(/[0-9]/g)||[]).length;
+    var nonSpace = s.replace(/\s/g,'').length;
+    var symbolRatio = (nonSpace - letters - digits) / Math.max(1, nonSpace);
+
+    var good=0, capStart=0, totLen=0;
+    tokens.forEach(function(t){
+      if(wordLike(t)) good++;
+      if(/^[A-Z]/.test(t)) capStart++;
+      totLen += t.length;
+    });
+    var wr = good/tokens.length, meanLen = totLen/tokens.length, capRatio = capStart/tokens.length;
+
+    if(symbolRatio > 0.4) return true;                                        // mostly punctuation soup
+    if(wr < 0.5) return true;                                                 // most tokens aren't words
+    if(typeof conf === 'number' && conf < 45 && wr < 0.85) return true;       // OCR itself wasn't confident
+    if(tokens.length >= 4 && meanLen < 3.2 && capRatio > 0.5 && wr < 0.8) return true;  // scattered short caps
+    if(tokens.length >= 2 && letters < 12 && meanLen <= 3.5 && wr <= 0.7) return true;
+    if(tokens.length <= 2 && digits === 0 && letters <= 3 && wr < 1) return true;       // "Ei", "LR" — but keep "I am"
+    return false;
+  }
+
+  function extractLines(data){
+    var out = [];
+    function push(txt, conf, words){
+      txt = tidyCjkSpacing(String(txt==null?'':txt).replace(/\s+$/,''));
+      if(!txt.trim()) return;
+      out.push({ text:txt, conf:(typeof conf==='number'?conf:null), words:words||null, junk:isJunkLine(txt, conf) });
+    }
+    var blocks = data && data.blocks;
+    if(Array.isArray(blocks)){
+      blocks.forEach(function(b){
+        ((b && b.paragraphs)||[]).forEach(function(par){
+          ((par && par.lines)||[]).forEach(function(ln){
+            if(!ln) return;
+            var words = (ln.words||[]).filter(function(wd){ return wd && wd.text && String(wd.text).trim(); });
+            var txt = (ln.text!=null && String(ln.text).trim()) ? String(ln.text)
+                    : words.map(function(wd){ return wd.text; }).join(' ');
+            var conf = (typeof ln.confidence==='number') ? ln.confidence
+                     : (words.length ? words.reduce(function(a,wd){ return a + (typeof wd.confidence==='number'?wd.confidence:100); },0)/words.length : null);
+            push(txt, conf, words);
+          });
+        });
+      });
+    }
+    if(!out.length && data && data.text){
+      String(data.text).split('\n').forEach(function(t){ push(t, null, null); });
+    }
+    return out;
+  }
+
+  function unitLines(u){
+    if(u.lines && u.lines.length) return u.lines;
+    return String(u.text||'').split('\n').filter(function(t){ return t.trim(); })
+      .map(function(t){ return {text:t, conf:null, words:null, junk:isJunkLine(t,null)}; });
+  }
+  function junkCounts(){
+    var dropped=0, total=0;
+    pages.forEach(function(p){
+      if(p.status!=='done' || !p.units) return;
+      p.units.forEach(function(u){ unitLines(u).forEach(function(ln){ total++; if(ln.junk) dropped++; }); });
+    });
+    return {dropped:dropped, total:total};
+  }
+  function updateJunkNote(){
+    var c = junkCounts();
+    $('junkNote').textContent = (c.dropped && $('dropJunk').checked)
+      ? ('— filtered out ' + c.dropped + ' garbled line' + (c.dropped===1?'':'s') + ' of ' + c.total)
+      : (c.dropped ? ('— ' + c.dropped + ' line' + (c.dropped===1?'':'s') + ' look garbled') : '');
+    $('cjkNote').classList.toggle('hide', cjkCount($('out').value) === 0);
   }
 
   /* ---------- page-number detection ---------- */
@@ -531,12 +1474,15 @@
   var textDirty=false;
   function buildText(){
     var markers = $('markers') ? $('markers').checked : true;
+    var filter  = $('dropJunk') ? $('dropJunk').checked : true;
     var parts=[], seq=0;
     pages.forEach(function(p){
       if(p.status!=='done' || !p.units) return;
       p.units.forEach(function(u){
         seq++;
-        var body=(u.text||'').replace(/\s+$/,'');
+        var lines = unitLines(u);
+        var body = lines.filter(function(ln){ return !(filter && ln.junk); })
+                        .map(function(ln){ return ln.text; }).join('\n').replace(/\s+$/,'');
         if(markers){
           var label = u.pageStr ? ('Page '+u.pageStr) : ('Page '+seq);
           parts.push('===== '+label+' =====\n'+body);
@@ -546,10 +1492,13 @@
     return parts.join('\n\n');
   }
   $('out').addEventListener('input', function(){ textDirty=true; });
-  $('markers').addEventListener('change', function(){
+  function regenerate(){
     if(!textDirty){ $('out').value = buildText(); }
-    else toast('Your edits are kept — the marker setting applies next time text is regenerated.');
-  });
+    else toast('Your edits are kept — this setting applies next time the text is regenerated.');
+    updateJunkNote();
+  }
+  $('markers').addEventListener('change', regenerate);
+  $('dropJunk').addEventListener('change', regenerate);
 
   /* ---------- downloads ---------- */
   function download(filename, text, mime){
@@ -572,10 +1521,20 @@
   $('dlTextPdf').addEventListener('click', function(){
     var jsPDF = window.jspdf && window.jspdf.jsPDF;
     if(!jsPDF){ toast('PDF engine not loaded.'); return; }
+    // A PDF's built-in fonts have no Japanese, Chinese or Korean characters in them, and
+    // writing them anyway produces mojibake — which is worse than nothing, because it
+    // looks like text to whatever reads the file next. An English book with the odd
+    // character in it still makes a perfectly good PDF once those are left out; a book
+    // written in the script does not, so that one gets sent to the .txt instead.
+    var whole = $('out').value, marks = cjkCount(whole);
+    if(marks && marks > whole.replace(/\s/g,'').length * 0.25){
+      toast('A PDF can’t carry Japanese/Chinese/Korean text without embedding a font. Use the .txt or .md download — they’re UTF-8 and exact.');
+      return;
+    }
     var doc = new jsPDF({unit:'pt', format:'a4', compress:true});
     var margin=48, pageW=595.28, pageH=841.89, y=margin, lh=15;
     doc.setFont('helvetica','normal'); doc.setFontSize(11);
-    $('out').value.replace(/\r/g,'').split('\n').forEach(function(para){
+    whole.replace(/\r/g,'').split('\n').map(stripCjk).forEach(function(para){
       var isMarker = /^=====\s*Page/.test(para);
       if(isMarker){ doc.setFont('helvetica','bold'); doc.setFontSize(12); }
       else { doc.setFont('helvetica','normal'); doc.setFontSize(11); }
@@ -606,23 +1565,58 @@
 
   function addInvisibleLayer(doc, u, s, W, H){
     doc.setTextColor(0,0,0);
-    var placed=false, blocks=u.blocks;
+    var filter = $('dropJunk') ? $('dropJunk').checked : true;
+    var placed=false;
     function word(w){
-      if(!w || !w.text || !w.text.trim() || !w.bbox) return;
+      if(!w || !w.text || !String(w.text).trim() || !w.bbox) return;
+      if(cjkCount(w.text) > 0) return;        // would come out as mojibake — see below
       var bb=w.bbox, fs=Math.max(1,(bb.y1-bb.y0)*s*0.92);
       doc.setFontSize(fs);
       try{ doc.text(String(w.text), bb.x0*s, bb.y1*s, {renderingMode:'invisible', baseline:'bottom'}); placed=true; }catch(e){}
     }
-    if(Array.isArray(blocks)){
-      blocks.forEach(function(b){ (b.paragraphs||[]).forEach(function(par){ (par.lines||[]).forEach(function(ln){ (ln.words||[]).forEach(word); }); }); });
-    }
-    if(!placed && u.text){
+    (u.lines||[]).forEach(function(ln){
+      if(filter && ln.junk) return;
+      (ln.words||[]).forEach(word);
+    });
+    if(!placed){
+      var txt = (u.lines||[]).filter(function(ln){ return !(filter && ln.junk); }).map(function(ln){ return ln.text; }).join('\n') || u.text || '';
+      // Same reason as the text PDF: no CJK glyphs in the built-in fonts. Drop just
+      // those characters so the rest of the page still copies and pastes properly.
+      txt = stripCjk(txt);
+      if(!txt.trim()) return;
       doc.setFontSize(8);
-      var lines=doc.splitTextToSize(u.text, W-40), y=18;
+      var lines=doc.splitTextToSize(txt, W-40), y=18;
       for(var i=0;i<lines.length;i++){ if(y>H-8) break; try{ doc.text(lines[i],20,y,{renderingMode:'invisible',baseline:'bottom'}); }catch(e){} y+=9; }
     }
   }
 
+  /* ---------- expose a few pure helpers for testing ---------- */
+  window.__bookScanner = {
+    isJunkLine: isJunkLine, wordLike: wordLike, looksLikePageNumber: looksLikePageNumber,
+    detectPageNumber: detectPageNumber, estimateSkew: estimateSkew, autoPageBox: autoPageBox,
+    cleanCanvas: cleanCanvas, profileScore: profileScore, rotateCanvas: rotateCanvas,
+    rot90n: rot90n, inkMap: inkMap, lineness: lineness, ascenderBias: ascenderBias,
+    orientDetail: orientDetail, orientOf: orientOf, valleyScore: valleyScore,
+    orientOfPhoto: orientOfPhoto, photoGeom: photoGeom,
+    splitAxisOf: splitAxisOf, sideLabels: sideLabels, prepareUnits: prepareUnits,
+    preCrop: preCrop, cleanSettings: cleanSettings,
+    isVertLang: isVertLang, isCjkLang: isCjkLang, isCjkOnlyLang: isCjkOnlyLang,
+    cjkCount: cjkCount, stripCjk: stripCjk, tidyCjkSpacing: tidyCjkSpacing,
+    setLang: function(l){ $('lang').value = l; syncLang(); return docLang; },
+    pageGeom: function(i){ return pages[i] && pages[i].geom; },
+    pageLines: function(i){
+      var p = pages[i];
+      if(!p || !p.units) return null;
+      return p.units.map(function(u){
+        return { side:u.side, lines:(u.lines||[]).map(function(ln){
+          return { text:ln.text, conf:ln.conf, junk:ln.junk };
+        })};
+      });
+    }
+  };
+
+  syncCleanUI();
+  syncLang();
   setSortMode('time');
   render();
 })();

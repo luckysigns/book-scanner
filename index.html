@@ -291,12 +291,18 @@
 (function(){
   "use strict";
   var MAX_DIM = 2600;          // downscale long edge before OCR
+  // A spread gets cut in two, so each page keeps only half of whatever we started with.
+  // At 2600 that leaves roughly 1300px for a seven-inch page — about 185dpi, well under
+  // what OCR wants — and it shows up as the scattered one-character mistakes through a
+  // paragraph that is otherwise right.
+  var SPLIT_MAX_DIM = 3600;
   var pages = [];              // photos: {id,file,name,rotation,thumb,status,split,units[],capturedAt,err}
   var uid = 0;
   var busy = false;
   var sortMode = 'time';       // 'time' | 'name' | 'page' | null(manual)
   var defaultSplit = false;
   var orientFlip = null;       // null = go on the ink; true/false once a reading trial has settled it
+  var lastCalib = null;        // what that trial decided, kept for the tests
   var progressState = {base:0, total:1};
 
   /* ---------- which way the writing runs ----------
@@ -660,8 +666,22 @@
     var rel=new Float32Array(n), sum=0;
     for(i=0;i<n;i++){ var b=bg[i]; rel[i] = b>1 ? f[i]/b : 1; sum+=rel[i]; }
     var thr=(sum/n)*0.88;
-    var bin=new Uint8Array(n), ink=0;
-    for(i=0;i<n;i++){ if(rel[i]<thr){ bin[i]=1; ink++; } }
+    var bin=new Uint8Array(n);
+    for(i=0;i<n;i++) bin[i] = (rel[i]<thr) ? 1 : 0;
+
+    // Type is thin strokes with paper showing between them. A hand holding the book
+    // open, the dark desk in the corners, a printed colour band — those are solid,
+    // and solid is the one thing text never is. Anything sitting inside a filled area
+    // this large is not writing, and letting it stand wrecks every measurement built
+    // on this map: a hand alone can turn a page on its side.
+    var f2=new Float32Array(n);
+    for(i=0;i<n;i++) f2[i]=bin[i];
+    var dens=boxBlur(f2, w, h, Math.max(4, Math.round(Math.max(w,h)/40)));
+    var ink=0;
+    for(i=0;i<n;i++){
+      if(bin[i] && dens[i] > 0.55) bin[i]=0;
+      if(bin[i]) ink++;
+    }
     return {w:w, h:h, bin:bin, ink:ink};
   }
 
@@ -791,10 +811,74 @@
 
   // Strength of a broad dark valley across the middle — the shadow in the spine.
   // 'v' looks for a vertical gutter (pages side by side), 'h' for a horizontal one.
-  function valleyScore(cv, axis){
+  // Where the two pages meet, found in the type rather than in the light. A spread is
+  // two blocks of print with a clear band of nothing down the middle — the two inner
+  // margins plus the spine — and that band is there whether or not the book arches
+  // enough to cast a shadow. Lachlan's lies flat under an even lamp and casts none,
+  // which is why looking only for a dark valley found nothing at all.
+  function gutterOf(m, axis){
+    var w=m.w, h=m.h, bin=m.bin, x, y, i;
+    var len = (axis==='v') ? w : h, across = (axis==='v') ? h : w;
+    if(len < 40 || across < 8) return {score:0, at:0.5};
+    var prof=new Float32Array(len);
+    if(axis==='v'){
+      for(y=0;y<h;y++){ var r=y*w; for(x=0;x<w;x++) prof[x]+=bin[r+x]; }
+    } else {
+      for(y=0;y<h;y++){ var r2=y*w, c=0; for(x=0;x<w;x++) c+=bin[r2+x]; prof[y]=c; }
+    }
+    for(i=0;i<len;i++) prof[i] /= across;
+    var sm = boxBlur(prof, len, 1, Math.max(1, Math.round(len*0.012)));
+    var vals=[]; for(i=0;i<len;i++) vals.push(sm[i]);
+    vals.sort(function(a,b){ return a-b; });
+    var typical = vals[Math.floor(len*0.75)];      // how inky the page is where there IS print
+    if(typical <= 0.004) return {score:0, at:0.5};
+    var pre=new Float32Array(len+1);
+    for(i=0;i<len;i++) pre[i+1]=pre[i]+sm[i];
+    function mean(a,b){ a=Math.max(0,a); b=Math.min(len-1,b); return b<a ? 0 : (pre[b+1]-pre[a])/(b-a+1); }
+
+    // The two inner margins plus the spine make one clear band of nothing. Find it, and
+    // cut down the centre of it — the centre is what leaves the most room for error on
+    // both sides. Aiming at the darkest point of a shadow, or at the emptiest window,
+    // both drift toward whichever page's text happens to sit closer, and a cut that
+    // drifts takes the first word of every line with it.
+    var quiet=new Uint8Array(len), q0=Math.max(typical*0.18, 0.0015);
+    for(i=0;i<len;i++) quiet[i] = sm[i] <= q0 ? 1 : 0;
+    var close = Math.max(1, Math.round(len*0.008));      // one speck of show-through must not split a gap in two
+    for(i=0;i<len;i++){
+      if(quiet[i]) continue;
+      var back=0, fwd=0, k;
+      for(k=i-1;k>=0 && i-k<=close;k--) if(quiet[k]){ back=1; break; }
+      for(k=i+1;k<len && k-i<=close;k++) if(quiet[k]){ fwd=1; break; }
+      if(back && fwd) quiet[i]=2;                        // provisional, so it can't seed its neighbours
+    }
+    for(i=0;i<len;i++) if(quiet[i]===2) quiet[i]=1;
+
+    var best={score:0, at:0.5}, st=-1;
+    for(i=0;i<=len;i++){
+      if(i<len && quiet[i]){ if(st<0) st=i; continue; }
+      if(st<0) continue;
+      var a=st, b=i-1, mid=(a+b)/2, width=b-a+1;
+      st=-1;
+      if(mid < len*0.28 || mid > len*0.72) continue;      // a spine lives near the middle
+      if(width < len*0.03) continue;                      // that's a gap between paragraphs
+      if(width > len*0.25) continue;                      // that's a blank half, not a gutter
+      // A page of print on each side of it. Not merely a few marks — the foot of a short
+      // chapter is a wide band of nothing too, with a folio sitting under it, and that
+      // must not be mistaken for the fold.
+      if(a < len*0.12 || b > len*0.88) continue;
+      if(mean(0, a-1) < typical*0.5) continue;
+      if(mean(b+1, len-1) < typical*0.5) continue;
+      var s = Math.min(1, width/len);
+      if(s > best.score) best = {score:s, at:mid/(len-1), from:a/(len-1), to:b/(len-1)};
+    }
+    return best;
+  }
+
+  function valleyScore(cv, axis){ return valleyOf(cv, axis).score; }
+  function valleyOf(cv, axis){
     var gr=grayOf(cv), s=downsampleGray(gr,240), w=s.w, h=s.h, x, y, i;
     var len = (axis==='v') ? w : h;
-    if(len<24 || w<8 || h<8) return 0;
+    if(len<24 || w<8 || h<8) return {score:0, at:0.5};
     var prof=new Float32Array(len);
     if(axis==='v'){
       for(y=0;y<h;y++){ var r=y*w; for(x=0;x<w;x++) prof[x]+=s.g[r+x]; }
@@ -806,26 +890,64 @@
     var sm=boxBlur(prof, len, 1, Math.max(1, Math.round(len*0.03)));
     var mid=len/2, band=Math.max(2, Math.round(len*0.16));
     var lo=Math.max(0,Math.round(mid-band)), hi=Math.min(len-1,Math.round(mid+band));
-    var minV=Infinity;
-    for(i=lo;i<=hi;i++){ if(sm[i]<minV) minV=sm[i]; }
+    var minV=Infinity, minAt=Math.round(mid);
+    for(i=lo;i<=hi;i++){ if(sm[i]<minV){ minV=sm[i]; minAt=i; } }
     var outs=[];
     for(i=0;i<len;i++){ if(i<lo||i>hi) outs.push(sm[i]); }
-    if(!outs.length || !isFinite(minV)) return 0;
+    if(!outs.length || !isFinite(minV)) return {score:0, at:0.5};
     outs.sort(function(a,b){ return a-b; });
     var ref=outs[Math.floor(outs.length*0.6)];
-    if(ref<=1) return 0;
-    return Math.max(0, (ref-minV)/ref);
+    if(ref<=1) return {score:0, at:0.5};
+    return {score: Math.max(0, (ref-minV)/ref), at: minAt/(len-1)};
+  }
+
+  // Which way the spine runs, and how far across the frame it falls. Two ways of
+  // spotting it: a break in the type, and a shadow. The break is the surer of the two —
+  // it is there on every spread — so it leads, and the shadow only speaks up when the
+  // break is unconvincing.
+  var GAP_SURE = 0.05, VALLEY_SURE = 0.035;
+  function gutterInfo(cv, forced){
+    var m = inkMap(cv, 420);
+    function look(ax){
+      var g = gutterOf(m, ax), v = valleyOf(cv, ax);
+      // Which way the spine runs and where along it the cut goes are two separate
+      // questions, and they want different answers from the same two measurements.
+      // For the direction, both count, on one scale: a band a tenth of the frame wide
+      // is about as telling as a good shadow.
+      var evidence = v.score + g.score*3;
+      var at = 0.5, how = 'weak';
+      if(g.score >= GAP_SURE){
+        // For the position, the blank band leads: by definition there is no print in it,
+        // so wherever in it the blade falls, no words are lost. A shadow *inside* that
+        // band is better still — it is the actual fold, and cutting there takes the dark
+        // part off both pages evenly rather than leaving all of it on one. A shadow
+        // outside the band is something else entirely: a hand, or the edge of the desk.
+        var useShadow = v.score >= VALLEY_SURE && v.at > g.from && v.at < g.to;
+        at = useShadow ? v.at : g.at;
+        how = useShadow ? 'fold' : 'gap';
+      }
+      return {score: evidence, at: at, how: how};
+    }
+    var v = look('v'), h = look('h'), axis = forced;
+    if(axis!=='lr' && axis!=='tb'){
+      if(v.score > h.score*1.25) axis='lr';
+      else if(h.score > v.score*1.25) axis='tb';
+      else axis = cv.width >= cv.height ? 'lr' : 'tb';   // otherwise cut the long way
+    }
+    var pick = (axis==='lr') ? v : h;
+    // Nudge the cut, never relocate it. A book held open does sit a little off-centre in
+    // frame and correcting that is worth doing — but a large correction is far more
+    // likely to be a mismeasurement than a real one, and where the middle is merely
+    // imperfect, a confidently wrong cut takes a strip off one of the pages.
+    var at = 0.5;
+    if(pick.how !== 'weak' && Math.abs(pick.at - 0.5) <= 0.08) at = pick.at;
+    return {axis:axis, at:at, score:pick.score, how:pick.how};
   }
 
   // 'lr' = cut down the middle, 'tb' = cut across the middle.
   function splitAxisOf(cv, forced){
     if(forced==='lr' || forced==='tb') return forced;
-    var v=valleyScore(cv,'v'), hz=valleyScore(cv,'h');
-    if(v>0.035 || hz>0.035){
-      if(v > hz*1.25) return 'lr';
-      if(hz > v*1.25) return 'tb';
-    }
-    return cv.width >= cv.height ? 'lr' : 'tb';   // otherwise cut the long way
+    return gutterInfo(cv, null).axis;
   }
 
   // Name the two halves the way they appeared in the photo, in reading order.
@@ -949,14 +1071,18 @@
     if(p.split){
       var w=base.width, h=base.height;
       var names = sideLabels(axis, orient);
+      // Cut where the spine actually is, not down the middle of the picture. A book held
+      // open is almost never centred in frame, and half a centimetre out is enough to
+      // push the first words of one page onto the end of the other.
+      var gi = gutterInfo(base, axis);
       if(axis==='tb'){
-        var midY=Math.round(h/2), gy = cfg.on ? Math.round(h*cfg.gutter/2) : 0;
-        if(midY-gy < 40) gy = 0;
+        var midY=Math.round(h*gi.at), gy = cfg.on ? Math.round(h*cfg.gutter/2) : 0;
+        if(midY-gy < 40 || h-midY-gy < 40) gy = 0;
         halves = [ {canvas:cropCanvas(base, 0, 0, w, midY-gy), side:names[0]},
                    {canvas:cropCanvas(base, 0, midY+gy, w, h-midY-gy), side:names[1]} ];
       } else {
-        var midX=Math.round(w/2), gx = cfg.on ? Math.round(w*cfg.gutter/2) : 0;
-        if(midX-gx < 40) gx = 0;
+        var midX=Math.round(w*gi.at), gx = cfg.on ? Math.round(w*cfg.gutter/2) : 0;
+        if(midX-gx < 40 || w-midX-gx < 40) gx = 0;
         halves = [ {canvas:cropCanvas(base, 0, 0, midX-gx, h), side:names[0]},
                    {canvas:cropCanvas(base, midX+gx, 0, w-midX-gx, h), side:names[1]} ];
       }
@@ -1246,16 +1372,28 @@
      The stripe test says whether the words run sideways, but not which way round.
      Ascenders normally settle it. When they don't, read one photo both ways up and
      keep whichever produced real words — one decision then covers the whole batch. */
+  // Whichever half of a spread carries more print — the better one to put a question to,
+  // since a chapter opener or a blank verso has nothing to answer with.
+  function inkierHalf(cv, axis){
+    var w=cv.width, h=cv.height;
+    if(w<80 || h<80) return cv;
+    var a, b;
+    if(axis==='tb'){ var my=Math.round(h/2); a=cropCanvas(cv,0,0,w,my); b=cropCanvas(cv,0,my,w,h-my); }
+    else           { var mx=Math.round(w/2); a=cropCanvas(cv,0,0,mx,h); b=cropCanvas(cv,mx,0,w-mx,h); }
+    var ma=inkMap(a,320), mb=inkMap(b,320);
+    return (mb.ink/(mb.w*mb.h) > ma.ink/(ma.w*ma.h)) ? b : a;
+  }
+
   async function calibrateOrientation(worker, cfg){
     orientFlip = null;
     if(!cfg.on || !cfg.autorot || !pages.length) return null;
     for(var i=0;i<pages.length && i<3;i++){
       var p=pages[i], src=null;
       try { src = await decode(p.file); } catch(e){ continue; }
-      var full = drawToCanvas(src, p.rotation, 1100);
+      var full = drawToCanvas(src, p.rotation, 2400);
       if(src.close) try{src.close();}catch(e){}
-      var base, det;
-      try { base = preCrop(full, cfg); det = photoGeom(base, cfg, !!p.split).det; } catch(e){ continue; }
+      var base, g, det;
+      try { base = preCrop(full, cfg); g = photoGeom(base, cfg, !!p.split); det = g.det; } catch(e){ continue; }
       if(det.blank) continue;
 
       setProg(4, 'Working out which way up your photos are…');
@@ -1265,8 +1403,14 @@
       // are only a hint; actual words on the page are the proof, so we always ask.
       var up = det.sideways ? 90 : 0, a, b;
       try {
-        a = cleanCanvas(rot90n(base, up), cfg.mode);
-        b = cleanCanvas(rot90n(base, (up+180)%360), cfg.mode);
+        var upright = rot90n(base, up);
+        // Ask about one page, not two. A whole spread squeezed into the probe is half
+        // the resolution per page, and at that size both ways up come back as noise
+        // scoring the same — which is how an entire book ends up upside down.
+        var axisRot = (up===90) ? flipAxis(g.axis) : g.axis;
+        var one = p.split ? inkierHalf(upright, axisRot) : upright;
+        a = cleanCanvas(one, cfg.mode);
+        b = cleanCanvas(rot90n(one, 180), cfg.mode);
       } catch(e){ continue; }
       var sa = await probeScore(worker, a), sb = await probeScore(worker, b);
       if(sa < 6 && sb < 6){
@@ -1274,22 +1418,51 @@
         // otherwise this photo has no opinion worth having — try the next one.
         if(Math.abs(det.bias) >= 0.35){
           orientFlip = (det.bias < 0);
-          return {settledBy:'ascenders', flip:orientFlip, bias:det.bias, photo:i};
+          return (lastCalib = {settledBy:'ascenders', flip:orientFlip, bias:det.bias, photo:i});
         }
         continue;
       }
       orientFlip = (sb > sa*1.15);
-      return {settledBy:'trial', flip:orientFlip, sideways:det.sideways, scoreAsIs:sa, scoreFlipped:sb, photo:i};
+      return (lastCalib = {settledBy:'trial', flip:orientFlip, sideways:det.sideways,
+                           scoreAsIs:Math.round(sa), scoreFlipped:Math.round(sb), photo:i});
     }
     return null;
   }
+  // The commonest words in the language, and the whole point of the reading trial.
+  // Upside-down type still comes back looking vaguely wordlike — "Aldus", "IMAI",
+  // "SJUSWIBPIMOUNDY" — and it scores respectably if you only ask "is that word-shaped?".
+  // What it almost never produces is "the". So that is what gets asked instead.
+  // Nothing shorter than three letters: garbled type throws off "a", "I", "oo" and "ee"
+  // by the dozen, and counting those makes noise look exactly as convincing as prose.
+  var STOP = {};
+  ('the and that for was with this have from you not are but his her they can will one would there their what which who when out ' +
+   'about into than them then these some him how our over such time very any may more most other only also been has had were did ' +
+   'does much many well even back after first because book work people life new now here both those where while own your she too ' +
+   'been said each just like made make over said same should still take them under upon want well went whose write year')
+    .split(' ').forEach(function(w){ if(w && w.length>=3) STOP[w]=1; });
+
   async function probeScore(worker, cv){
     try {
       var r = await worker.recognize(cv, {}, {blocks:true, text:true});
       var d = r.data || {};
-      var conf = (typeof d.confidence==='number') ? d.confidence : 0;
-      var words = String(d.text||'').split(/\s+/).filter(function(t){ return wordLike(t); }).length;
-      return words * Math.max(0, Math.min(100, conf)) / 100;
+      var conf = Math.max(0, Math.min(100, (typeof d.confidence==='number') ? d.confidence : 0));
+      var text = String(d.text||'');
+      var toks = text.toLowerCase().split(/[^a-zÀ-ɏ']+/).filter(Boolean);
+      var common=0, wordy=0, i, t;
+      for(i=0;i<toks.length;i++){
+        t = toks[i];
+        if(STOP[t]) common += (t.length>=4 ? 2 : 1);   // longer ones are harder to hit by accident
+        if(t.length>=4 && wordLike(t)) wordy++;
+      }
+      // Weighted hard towards the common words: one "the" is worth more than six things
+      // that merely have the shape of a word.
+      var latin = (common*6 + wordy) * (0.4 + 0.6*conf/100);
+      // Japanese has no "the" to look for, and the split above discards its characters
+      // entirely — so it needs its own answer. Upside-down kana still comes back as
+      // *something*, but the engine's confidence in it collapses, so confidence carries
+      // most of the weight here rather than the count.
+      var cjk = cjkCount(text) * Math.pow(conf/100, 2) * 2;
+      return latin + cjk;
     } catch(e){ return 0; }
   }
 
@@ -1302,7 +1475,7 @@
       var src;
       try { src = await decode(p.file); }
       catch(e){ p.status='err'; p.err='Could not open this image.'; progressState.base += (p.split?2:1); render(); continue; }
-      var full = drawToCanvas(src, p.rotation, MAX_DIM);
+      var full = drawToCanvas(src, p.rotation, p.split ? SPLIT_MAX_DIM : MAX_DIM);
       if(src.close) try{src.close();}catch(e){}
 
       if(cfg.on){
@@ -1510,6 +1683,30 @@
 
   /* ---------- build combined text ---------- */
   var textDirty=false;
+  // A page that yielded three characters the engine wasn't sure of is a blank page
+  // being squinted at — the faint show-through of the print on the other side, or the
+  // shadow along an edge. Saying so is more use than printing the squint.
+  function unitIsBlank(u){
+    var kept = unitLines(u).filter(function(ln){ return !ln.junk; });
+    var words=0, solid=0, conf=0, n=0, chars=0;
+    kept.forEach(function(ln){
+      chars += cjkCount(ln.text);
+      String(ln.text||'').split(/\s+/).filter(Boolean).forEach(function(t){
+        if(!wordLike(t)) return;
+        words++;
+        if(t.replace(/[^A-Za-z0-9]/g,'').length >= 3 || cjkCount(t) >= 2) solid++;
+      });
+      if(typeof ln.conf==='number'){ conf+=ln.conf; n++; }
+    });
+    if(!kept.length) return true;
+    // Japanese runs its words together, so a whole page of it can be three "words" by
+    // the count above. Count characters instead before calling it empty.
+    if(chars >= 12) return false;
+    // A chapter opener is thin too, but the few words on it are read clearly. It is the
+    // combination of almost nothing AND no confidence in it that means blank.
+    return solid < 3 && words < 6 && (!n || conf/n < 72);
+  }
+
   function buildText(){
     var markers = $('markers') ? $('markers').checked : true;
     var filter  = $('dropJunk') ? $('dropJunk').checked : true;
@@ -1519,7 +1716,8 @@
       p.units.forEach(function(u){
         seq++;
         var lines = unitLines(u);
-        var body = lines.filter(function(ln){ return !(filter && ln.junk); })
+        var body = (filter && unitIsBlank(u)) ? '[blank page]'
+                 : lines.filter(function(ln){ return !(filter && ln.junk); })
                         .map(function(ln){ return ln.text; }).join('\n').replace(/\s+$/,'');
         if(markers){
           var label = u.pageStr ? ('Page '+u.pageStr) : ('Page '+seq);
@@ -1636,12 +1834,14 @@
     rot90n: rot90n, inkMap: inkMap, lineness: lineness, ascenderBias: ascenderBias,
     orientDetail: orientDetail, orientOf: orientOf, valleyScore: valleyScore,
     orientOfPhoto: orientOfPhoto, photoGeom: photoGeom,
-    splitAxisOf: splitAxisOf, sideLabels: sideLabels, prepareUnits: prepareUnits,
+    splitAxisOf: splitAxisOf, gutterInfo: gutterInfo, gutterOf: gutterOf, sideLabels: sideLabels, prepareUnits: prepareUnits,
     preCrop: preCrop, cleanSettings: cleanSettings,
     isVertLang: isVertLang, isCjkLang: isCjkLang, isCjkOnlyLang: isCjkOnlyLang,
     cjkCount: cjkCount, stripCjk: stripCjk, tidyCjkSpacing: tidyCjkSpacing,
     setLang: function(l){ $('lang').value = l; syncLang(); return docLang; },
     pageGeom: function(i){ return pages[i] && pages[i].geom; },
+    lastCalib: function(){ return lastCalib; },
+    unitIsBlank: unitIsBlank, inkierHalf: inkierHalf, probeStop: STOP,
     pageLines: function(i){
       var p = pages[i];
       if(!p || !p.units) return null;

@@ -47,11 +47,19 @@
   }
   input[type=range]{accent-color:var(--accent2);width:150px}
   label.field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px;align-items:start}
+  /* Two ways of holding the phone, one for each way of shooting a book. */
+  .mode{flex:1 1 190px;display:flex;flex-direction:column;gap:3px;text-align:left;padding:12px 14px;border-radius:12px;
+        border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit}
+  .mode b{font-size:14.5px}
+  .mode small{color:var(--muted);font-size:11.5px;line-height:1.35}
+  .mode .mi{font-size:19px;line-height:1}
+  .mode.on{border-color:rgba(124,240,200,.75);background:rgba(124,240,200,.10);box-shadow:0 0 0 1px rgba(124,240,200,.35) inset}
+  .mode.on small{color:#a8e8cd}
   .thumb{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:grab}
   .thumb.dragging{opacity:.4}
   .thumb .imgbox{position:relative;aspect-ratio:3/4;background:#0c0f1c;display:flex;align-items:center;justify-content:center;overflow:hidden}
-  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb img{width:100%;height:100%;object-fit:contain;display:block}
   .thumb .imgbox.split::after{content:'';position:absolute;top:0;bottom:0;left:50%;width:0;border-left:2px dashed rgba(124,240,200,.9);transform:translateX(-1px);pointer-events:none}
   .thumb .imgbox.split.tb::after{top:50%;bottom:auto;left:0;right:0;width:auto;height:0;border-left:0;border-top:2px dashed rgba(124,240,200,.9);transform:translateY(-1px)}
   .thumb .lr{position:absolute;font-size:11px;font-weight:800;color:#0b1020;background:rgba(124,240,200,.9);border-radius:6px;padding:0 5px;pointer-events:none}
@@ -153,19 +161,31 @@
     </div>
 
     <div class="split-box">
-      <label class="row" style="gap:10px;font-size:13.5px;color:var(--text);align-items:flex-start">
-        <input type="checkbox" id="splitAll" style="margin-top:3px" />
-        <span>📖 <b>Two-page spreads</b> — cut every photo in half so the two open pages come out as two pages of text. <b>Which way it cuts is worked out for you</b>: hold the phone upright over a book turned sideways and it splits <b>top ▸ bottom</b>; shoot the spread the wide way and it splits <b>left ▸ right</b>. Sideways pages are turned upright before reading. <span class="muted">Each photo shows its own markers below, and you can flip a single photo on or off with its split button — handy when the cover is mixed in.</span></span>
-      </label>
-      <div class="row" style="margin-top:12px;gap:18px">
-        <label class="field">Cut direction
-          <select id="splitDir">
-            <option value="auto" selected>Auto — detect it per photo</option>
-            <option value="tb">Always top ▸ bottom (phone held upright)</option>
-            <option value="lr">Always left ▸ right (shot the wide way)</option>
-          </select>
-        </label>
+      <div style="font-size:13.5px;color:var(--text);font-weight:700;margin-bottom:10px">How are you photographing the book?</div>
+      <div class="row" style="gap:10px;align-items:stretch">
+        <button id="modeSingle" class="mode on" type="button">
+          <span class="mi">📱</span><b>One page per photo</b>
+          <small>Phone upright, one page filling the frame.</small>
+        </button>
+        <button id="modeSpread" class="mode" type="button">
+          <span class="mi">📖</span><b>Two pages per photo</b>
+          <small>Phone turned sideways, both open pages in the frame.</small>
+        </button>
       </div>
+      <div id="modeHint" class="muted" style="font-size:12.5px;margin-top:10px;line-height:1.5"></div>
+      <details id="advSplit" style="margin-top:10px">
+        <summary style="font-size:12.5px;color:var(--muted);cursor:pointer">If a photo came out the other way round…</summary>
+        <div class="row" style="margin-top:10px;gap:18px">
+          <label class="field">Cut direction
+            <select id="splitDir">
+              <option value="auto" selected>Auto — work it out from each photo</option>
+              <option value="lr">Always left ▸ right (phone sideways)</option>
+              <option value="tb">Always top ▸ bottom (phone upright, book turned)</option>
+            </select>
+          </label>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:8px;line-height:1.5">Leave this on Auto unless it gets one wrong. Any single photo can also be switched between one page and two with the <b>L|R</b> / <b>T|B</b> button under it — handy when the cover is mixed in.</div>
+      </details>
     </div>
 
     <div class="clean-box">
@@ -1047,8 +1067,15 @@
         : '';
       var turnTag = (turnedBy && !p.split) ? '<span class="turn">↻ '+turnedBy+'°</span>' : '';
 
+      // Let the box take the photo's own shape. A landscape spread squeezed into a
+      // portrait box gets its outer edges chopped off, which looks exactly like the app
+      // is throwing away the edge of the page — and the split line and the L/R markers
+      // then sit somewhere other than where the cut will actually fall.
+      var shape = (p.thumbCv && p.thumbCv.width && p.thumbCv.height)
+        ? ' style="aspect-ratio:'+p.thumbCv.width+'/'+p.thumbCv.height+'"' : '';
+
       el.innerHTML =
-        '<div class="imgbox'+(p.split?' split':'')+(p.split&&axis==='tb'?' tb':'')+'">'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + turnTag + pageread + taken +'</div>'+
+        '<div class="imgbox'+(p.split?' split':'')+(p.split&&axis==='tb'?' tb':'')+'"'+shape+'>'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + turnTag + pageread + taken +'</div>'+
         '<span class="pagenum">'+(idx+1)+'</span>'+ badge +
         '<div class="tools">'+
           '<button class="icon" data-act="up" title="Move earlier">◀</button>'+
@@ -1132,19 +1159,30 @@
   });
   $('clear').addEventListener('click', function(){ if(busy) return; pages=[]; render(); $('orderNote').textContent=''; $('results').classList.add('hide'); $('previewCard').classList.add('hide'); $('out').value=''; });
 
-  /* ---------- two-page spread toggle (global) ---------- */
-  $('splitAll').addEventListener('change', function(){
-    defaultSplit = this.checked;
+  /* ---------- how the book is being photographed ----------
+     Two ways of holding a phone, and that's the whole choice. One page upright, or the
+     spread with the phone turned sideways. Everything about cutting and turning follows
+     from that, so it's the only thing worth asking. */
+  function setMode(spread, announce){
+    defaultSplit = !!spread;
+    $('modeSingle').classList.toggle('on', !defaultSplit);
+    $('modeSpread').classList.toggle('on', defaultSplit);
+    $('modeHint').innerHTML = defaultSplit
+      ? 'Turn the phone sideways so the two open pages fill the frame — the text comes out biggest that way, which is what OCR wants. Each photo becomes two pages, cut down the spine. <b>Shoot one upright with the book turned and that still works</b>: the app spots it, cuts top ▸ bottom instead, and stands the words up before reading.'
+      : 'One page filling the frame, phone upright. Nothing gets cut in half. <b>A page shot sideways still works</b> — it gets turned upright before reading.';
     pages.forEach(function(p){ if(p.split!==defaultSplit){ p.split=defaultSplit; resetPhoto(p); } });
     render();
-    if(!defaultSplit){ toast('Photos will be treated as single pages.'); return; }
+    if(!announce) return;
+    if(!defaultSplit){ toast('Each photo will be read as one page.'); return; }
     var tb=0, lr=0;
     pages.forEach(function(p){ if(p.geom){ (p.geom.axis==='tb'?tb++:lr++); } });
     toast(tb&&!lr ? 'Every photo will split top ▸ bottom.'
         : lr&&!tb ? 'Every photo will split left ▸ right.'
         : tb||lr  ? ('Splitting each photo the way it was shot — ' + tb + ' top ▸ bottom, ' + lr + ' left ▸ right.')
         : 'Every photo will split into two pages.');
-  });
+  }
+  $('modeSingle').addEventListener('click', function(){ if(!busy) setMode(false, true); });
+  $('modeSpread').addEventListener('click', function(){ if(!busy) setMode(true, true); });
 
   /* ---------- OCR ---------- */
   $('run').addEventListener('click', runOCR);
@@ -1617,6 +1655,7 @@
 
   syncCleanUI();
   syncLang();
+  setMode(false, false);
   setSortMode('time');
   render();
 })();

@@ -70,6 +70,13 @@
                border-radius:20px;padding:1px 6px;pointer-events:none;white-space:nowrap}
   .thumb .grab.manual{background:#ffd79a}
   .thumb .imgbox.split{touch-action:pan-y}
+  .thumb.sel{outline:3px solid #ffd79a;outline-offset:-1px}
+  .thumb .pagenum{cursor:pointer;user-select:none}
+  .thumb.sel .pagenum{background:#ffd79a;color:#0b1020}
+  .bulkbar{position:sticky;top:0;z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+           margin:12px 0 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,215,154,.5);
+           background:rgba(40,34,18,.97);backdrop-filter:blur(6px)}
+  .bulkbar b{color:#ffd79a;font-size:13px}
   .thumb .cutrow{display:flex;align-items:center;gap:8px;padding:0 8px 8px;background:var(--panel)}
   .thumb .cutrow input[type=range]{flex:1;margin:0;accent-color:#7cf0c8}
   .thumb .cutrow .cv{font-size:11px;color:var(--muted);min-width:56px;text-align:right}
@@ -259,6 +266,18 @@
     </div>
 
     <div id="orderNote" class="hint"></div>
+    <div id="bulkBar" class="bulkbar hide">
+      <b id="bulkCount">0 selected</b>
+      <button id="bulkFlip" class="btn sm" type="button" title="Turn these photos the other way up">↻ Flip upside down</button>
+      <button id="bulkTurn" class="btn sm ghost" type="button" title="Turn these photos a quarter turn">⟳ Turn 90°</button>
+      <button id="bulkTB" class="btn sm ghost" type="button">⇅ Cut top | bottom</button>
+      <button id="bulkLR" class="btn sm ghost" type="button">⇄ Cut left | right</button>
+      <button id="bulkAuto" class="btn sm ghost" type="button">Back to automatic</button>
+      <button id="bulkDel" class="btn sm ghost danger" type="button">✕ Remove</button>
+      <span style="flex:1"></span>
+      <button id="bulkAll" class="btn sm ghost" type="button">Select all</button>
+      <button id="bulkNone" class="btn sm ghost" type="button">Done</button>
+    </div>
     <div id="grid" class="grid"></div>
   </div>
 
@@ -345,6 +364,7 @@
   var defaultSplit = false;
   var orientFlip = null;       // null = go on the ink; true/false once a reading trial has settled it
   var lastCalib = null;        // what that trial decided, kept for the tests
+  var lastSel = null;          // anchor for shift-selecting a run of photos
   var progressState = {base:0, total:1};
 
   /* ---------- which way the writing runs ----------
@@ -1180,7 +1200,9 @@
     // downstream can assume ordinary left-to-right lines after that, which is also the
     // only thing Tesseract can read.
     var g = photoGeom(base, cfg, !!p.split, p.dir);
-    var orient = orientAngle(g.det);
+    // Your flip is applied after the automatic one, not instead of it — otherwise the
+    // detector would simply turn the photo back over on the next run.
+    var orient = (orientAngle(g.det) + (p.upend?180:0)) % 360;
     if(orient) base = rot90n(base, orient);
 
     // Turning the photo turns the spine with it.
@@ -1275,7 +1297,7 @@
       // photo added later, because nothing ever measures it again.
       var base = preCrop(src, cfg);
       var g = photoGeom(base, cfg, true, p.dir);
-      var orient = orientAngle(g.det);
+      var orient = (orientAngle(g.det) + (p.upend?180:0)) % 360;
       var rotAxis = (orient===90 || orient===270) ? flipAxis(g.axis) : g.axis;
       // Where the blade will fall, said in the photo's own frame so the dashed line on
       // the thumbnail is showing the truth rather than a guess at the middle.
@@ -1336,7 +1358,7 @@
     grid.innerHTML='';
     pages.forEach(function(p, idx){
       var el = document.createElement('div');
-      el.className='thumb'; el.draggable=true; el.dataset.idx=idx;
+      el.className='thumb'+(p.sel?' sel':''); el.draggable=true; el.dataset.idx=idx;
 
       var badge = '<span class="badge '+(p.status==='done'?'done':p.status==='proc'?'proc':p.status==='err'?'err':'wait')+'">'+
         (p.status==='done'?'✓ read':p.status==='proc'?'reading…':p.status==='err'?'error':'ready')+'</span>';
@@ -1369,7 +1391,7 @@
 
       el.innerHTML =
         '<div class="imgbox'+(p.split?' split':'')+(p.split&&axis==='tb'?' tb':'')+'"'+shape+'>'+ (p.thumb? '<img src="'+p.thumb+'" alt="">' : '<span class="muted" style="font-size:12px">loading…</span>') + splitOverlay + turnTag + pageread + taken +'</div>'+
-        '<span class="pagenum">'+(idx+1)+'</span>'+ badge +
+        '<span class="pagenum" title="Tap to select. Shift-tap to select a run of photos.">'+(idx+1)+'</span>'+ badge +
         '<div class="tools">'+
           '<button class="icon" data-act="up" title="Move earlier">◀</button>'+
           '<button class="icon" data-act="rot" title="Rotate">⟳</button>'+
@@ -1394,6 +1416,19 @@
       el.addEventListener('dragover', function(e){ e.preventDefault(); });
       el.addEventListener('drop', function(e){ e.preventDefault(); moveItem(dragIndex, idx); dragIndex=null; });
 
+      el.querySelector('.pagenum').addEventListener('click', function(e){
+        e.stopPropagation();
+        // Shift picks the whole stretch between the last one and this one — the point of
+        // selecting at all is that there are forty of them, not two.
+        if(e.shiftKey && lastSel !== null){
+          var a=Math.min(lastSel, idx), b=Math.max(lastSel, idx), k;
+          for(k=a;k<=b;k++) pages[k].sel = true;
+        } else {
+          p.sel = !p.sel;
+          lastSel = p.sel ? idx : null;
+        }
+        render();
+      });
       el.querySelector('[data-act=up]').addEventListener('click', function(e){ e.stopPropagation(); moveItem(idx, idx-1); });
       el.querySelector('[data-act=down]').addEventListener('click', function(e){ e.stopPropagation(); moveItem(idx, idx+1); });
       el.querySelector('[data-act=del]').addEventListener('click', function(e){ e.stopPropagation(); pages.splice(idx,1); render(); });
@@ -1493,6 +1528,7 @@
       ? ('Already read ' + done + ' of ' + pages.length + ' — this carries on from where it stopped, and retries anything that failed.')
       : '';
     $('runNote').classList.toggle('hide', !(done && left));
+    syncBulk();
     $('run').disabled = busy || pages.length===0;
     $('clear').disabled = busy || pages.length===0;
   }
@@ -1597,6 +1633,51 @@
   $('allLR').addEventListener('click', function(){ setAllDir('lr'); });
   $('allTB').addEventListener('click', function(){ setAllDir('tb'); });
 
+  function selected(){ return pages.filter(function(p){ return p.sel; }); }
+  function syncBulk(){
+    var n = selected().length;
+    $('bulkBar').classList.toggle('hide', n===0);
+    $('bulkCount').textContent = n + ' selected';
+  }
+  function applyToSelected(fn, msg){
+    if(busy) return;
+    var list = selected();
+    if(!list.length) return;
+    list.forEach(fn);
+    render();
+    toast(msg.replace('{n}', list.length) + (list.length===1?'':''));
+  }
+  $('bulkFlip').addEventListener('click', function(){
+    applyToSelected(function(p){ p.upend = !p.upend; resetPhoto(p); },
+      'Turned {n} photos the other way up.');
+  });
+  $('bulkTurn').addEventListener('click', function(){
+    applyToSelected(function(p){ p.rotation=(p.rotation+90)%360; p.thumb=''; p.geom=null; resetPhoto(p); makeThumb(p); },
+      'Turned {n} photos a quarter turn.');
+  });
+  $('bulkTB').addEventListener('click', function(){
+    applyToSelected(function(p){ p.dir='tb'; p.cut=null; if(p.geom){p.geom.axis='tb'; p.geom.at=0.5;} resetPhoto(p); },
+      'Cutting {n} photos top ▸ bottom.');
+  });
+  $('bulkLR').addEventListener('click', function(){
+    applyToSelected(function(p){ p.dir='lr'; p.cut=null; if(p.geom){p.geom.axis='lr'; p.geom.at=0.5;} resetPhoto(p); },
+      'Cutting {n} photos left ▸ right.');
+  });
+  $('bulkAuto').addEventListener('click', function(){
+    applyToSelected(function(p){ p.dir=null; p.cut=null; p.upend=false; p.geom=null; resetPhoto(p); },
+      'Handed {n} photos back to automatic.');
+    remeasureAll();
+  });
+  $('bulkDel').addEventListener('click', function(){
+    if(busy) return;
+    var n = selected().length;
+    if(!n) return;
+    pages = pages.filter(function(p){ return !p.sel; });
+    lastSel = null; render(); toast('Removed ' + n + ' photos.');
+  });
+  $('bulkAll').addEventListener('click', function(){ pages.forEach(function(p){ p.sel=true; }); render(); });
+  $('bulkNone').addEventListener('click', function(){ pages.forEach(function(p){ p.sel=false; }); lastSel=null; render(); });
+
   $('modeSingle').addEventListener('click', function(){ if(!busy) setMode(false, true); });
   $('modeSpread').addEventListener('click', function(){ if(!busy) setMode(true, true); });
 
@@ -1677,7 +1758,14 @@
   async function calibrateOrientation(worker, cfg){
     orientFlip = null;
     if(!cfg.on || !cfg.autorot || !pages.length) return null;
-    for(var i=0;i<pages.length && i<3;i++){
+    // Sample right across the batch, not just off the top. A book of photographic plates
+    // can easily open with half a dozen pages carrying no readable words at all, and
+    // deciding which way up the whole book goes from those is how every page of it ends
+    // up upside down.
+    var probes = [], votes = [], weak = [], step = Math.max(1, Math.floor(pages.length/8)), k;
+    for(k=0;k<pages.length && probes.length<8;k+=step) probes.push(k);
+    for(var pi=0; pi<probes.length; pi++){
+      var i = probes[pi];
       var p=pages[i], src=null;
       try { src = await decodeHard(p.file); } catch(e){ continue; }
       var full = drawToCanvas(src, p.rotation, 2400);
@@ -1703,18 +1791,34 @@
         b = cleanCanvas(rot90n(one, 180), cfg.mode);
       } catch(e){ continue; }
       var sa = await probeScore(worker, a), sb = await probeScore(worker, b);
-      if(sa < 6 && sb < 6){
-        // Nothing readable either way. If the ink is shouting, believe it and stop;
-        // otherwise this photo has no opinion worth having — try the next one.
-        if(Math.abs(det.bias) >= 0.35){
-          orientFlip = (det.bias < 0);
-          return (lastCalib = {settledBy:'ascenders', flip:orientFlip, bias:det.bias, photo:i});
-        }
-        continue;
+      var hi = Math.max(sa, sb), lo = Math.min(sa, sb);
+      // A plate scores near nothing whichever way up it is, and the little it does score
+      // is noise — which lands on one side or the other at random. Only a photo that
+      // reads clearly one way and badly the other gets a say.
+      weak.push({flip: sb > sa*1.15, photo: i, scoreAsIs: Math.round(sa), scoreFlipped: Math.round(sb)});
+      if(hi < 18 || lo*1.5 > hi) continue;
+      votes.push({flip: sb > sa, photo: i, scoreAsIs: Math.round(sa), scoreFlipped: Math.round(sb)});
+      var yes = votes.filter(function(v){ return v.flip; }).length, no = votes.length - yes;
+      // Two clear photos agreeing is enough; one is not, because one can be a caption
+      // page or a picture with a line of text under it.
+      if(yes >= 2 || no >= 2){
+        orientFlip = yes >= 2;
+        return (lastCalib = {settledBy:'trial', flip:orientFlip, votes:votes});
       }
-      orientFlip = (sb > sa*1.15);
-      return (lastCalib = {settledBy:'trial', flip:orientFlip, sideways:det.sideways,
-                           scoreAsIs:Math.round(sa), scoreFlipped:Math.round(sb), photo:i});
+    }
+    // Only one photo was decisive — believe it.
+    if(votes.length){
+      orientFlip = votes[0].flip;
+      return (lastCalib = {settledBy:'single', flip:orientFlip, votes:votes});
+    }
+    // None was decisive. Take the clearest reading of the ones we did get: a soft answer
+    // still beats leaving it to the ink, which is what turned this book upside down.
+    if(weak.length){
+      weak.sort(function(x,y){
+        return Math.max(y.scoreAsIs,y.scoreFlipped) - Math.max(x.scoreAsIs,x.scoreFlipped);
+      });
+      orientFlip = weak[0].flip;
+      return (lastCalib = {settledBy:'weak', flip:orientFlip, tries:weak});
     }
     return null;
   }
@@ -2265,6 +2369,7 @@
     setLang: function(l){ $('lang').value = l; syncLang(); return docLang; },
     pageGeom: function(i){ return pages[i] && pages[i].geom; },
     lastCalib: function(){ return lastCalib; },
+    upendState: function(){ return pages.map(function(p){ return !!p.upend; }); },
     unitIsBlank: unitIsBlank, inkierHalf: inkierHalf, probeStop: STOP,
     pageLines: function(i){
       var p = pages[i];

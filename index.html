@@ -823,8 +823,9 @@
   }
 
   // One place that answers both questions about a photo, in the frame it was shot in.
-  function photoGeom(cv, cfg, willSplit){
-    var forced = (cfg.splitDir==='lr' || cfg.splitDir==='tb') ? cfg.splitDir : null;
+  function photoGeom(cv, cfg, willSplit, override){
+    var forced = (override==='lr' || override==='tb') ? override
+               : (cfg.splitDir==='lr' || cfg.splitDir==='tb') ? cfg.splitDir : null;
     var axis = willSplit ? splitAxisOf(cv, forced) : null;
     var det = (cfg.on && cfg.autorot) ? orientOfPhoto(cv, axis)
                                       : {orient:0, sideways:false, bias:0, blank:false, inkFrac:0};
@@ -1083,7 +1084,7 @@
     // and which way up the words are — then stand the whole thing upright. Everything
     // downstream can assume ordinary left-to-right lines after that, which is also the
     // only thing Tesseract can read.
-    var g = photoGeom(base, cfg, !!p.split);
+    var g = photoGeom(base, cfg, !!p.split, p.dir);
     var orient = orientAngle(g.det);
     if(orient) base = rot90n(base, orient);
 
@@ -1135,8 +1136,11 @@
       var cv = drawToCanvas(src, p.rotation, 320);
       p.thumb = cv.toDataURL('image/jpeg', 0.7);
       p.thumbCv = cv;
+      // A second, larger copy purely to decide the geometry, then thrown away. 320px is
+      // enough to look at and not enough to measure.
+      var big = drawToCanvas(src, p.rotation, 760);
       if(src.close) try{src.close();}catch(e){}
-      measurePhoto(p);
+      measurePhoto(p, big);
       render();
     }).catch(function(){
       p.status='err'; p.err='Could not open this image (if it is an iPhone HEIC file, convert it to JPG first).';
@@ -1146,11 +1150,17 @@
 
   // Cheap read of the thumbnail, just so the markers on each tile are right before
   // anything is run. The real pass measures the full-size photo again.
-  function measurePhoto(p){
-    if(!p.thumbCv) return;
+  function measurePhoto(p, bigger){
+    var src = bigger || p.thumbCv;
+    if(!src) return;
     var cfg = cleanSettings();
     try {
-      var g = photoGeom(p.thumbCv, cfg, true);
+      // Judge it the way the real pass will: on the cropped page, not on the raw photo.
+      // Left in the frame, the dark desk down either side reads as a valley and a
+      // stacked spread gets called left-and-right — which is exactly what happens to a
+      // photo added later, because nothing ever measures it again.
+      var base = preCrop(src, cfg);
+      var g = photoGeom(base, cfg, true, p.dir);
       var orient = orientAngle(g.det);
       var rotAxis = (orient===90 || orient===270) ? flipAxis(g.axis) : g.axis;
       p.geom = {orient:orient, axis:g.axis, sides:sideLabels(rotAxis, orient)};
@@ -1228,7 +1238,8 @@
         '<div class="tools">'+
           '<button class="icon" data-act="up" title="Move earlier">◀</button>'+
           '<button class="icon" data-act="rot" title="Rotate">⟳</button>'+
-          '<button class="icon '+(p.split?'act':'')+'" data-act="split" title="'+(axis==='tb'?'Split this photo into a top page then a bottom page':'Split this photo into a left page then a right page')+'">'+(axis==='tb'?'T|B':'L|R')+'</button>'+
+          '<button class="icon '+(p.split?'act':'')+'" data-act="split" title="'+(p.split?'Read this photo as one page instead':'Cut this photo into two pages')+'">'+(axis==='tb'?'T|B':'L|R')+'</button>'+
+          (p.split ? '<button class="icon" data-act="dir" title="Cut this one the other way instead">↻ '+(axis==='tb'?'L|R':'T|B')+'</button>' : '')+
           '<button class="icon" data-act="prev" title="Preview what OCR will read">👁</button>'+
           '<button class="icon" data-act="del" title="Remove">✕</button>'+
           '<button class="icon" data-act="down" title="Move later">▶</button>'+
@@ -1244,6 +1255,14 @@
       el.querySelector('[data-act=del]').addEventListener('click', function(e){ e.stopPropagation(); pages.splice(idx,1); render(); });
       el.querySelector('[data-act=rot]').addEventListener('click', function(e){ e.stopPropagation(); p.rotation=(p.rotation+90)%360; p.thumb=''; resetPhoto(p); render(); makeThumb(p); });
       el.querySelector('[data-act=split]').addEventListener('click', function(e){ e.stopPropagation(); p.split=!p.split; resetPhoto(p); render(); });
+      var dirBtn = el.querySelector('[data-act=dir]');
+      if(dirBtn) dirBtn.addEventListener('click', function(e){
+        e.stopPropagation();
+        // Whatever it decided, this photo now cuts the other way and stays that way.
+        p.dir = (axis==='tb') ? 'lr' : 'tb';
+        resetPhoto(p); measurePhoto(p); render();
+        toast('Photo ' + (idx+1) + ' will cut ' + (p.dir==='tb' ? 'top ▸ bottom' : 'left ▸ right') + '.');
+      });
       el.querySelector('[data-act=prev]').addEventListener('click', function(e){ e.stopPropagation(); showPreview(idx); });
 
       if(p.status==='err' && p.err){ el.title=p.err; }
@@ -1421,7 +1440,7 @@
       var full = drawToCanvas(src, p.rotation, 2400);
       if(src.close) try{src.close();}catch(e){}
       var base, g, det;
-      try { base = preCrop(full, cfg); g = photoGeom(base, cfg, !!p.split); det = g.det; } catch(e){ continue; }
+      try { base = preCrop(full, cfg); g = photoGeom(base, cfg, !!p.split, p.dir); det = g.det; } catch(e){ continue; }
       if(det.blank) continue;
 
       setProg(4, 'Working out which way up your photos are…');

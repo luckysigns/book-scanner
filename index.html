@@ -280,6 +280,7 @@
         <div class="muted" style="font-size:13px">First run downloads the OCR engine (~15&nbsp;MB, one time). Bigger/clearer photos read more accurately.</div>
       </div>
       <button id="run" class="btn primary" type="button" disabled>▶ Read text from pages</button>
+      <div id="runNote" class="muted hide" style="font-size:12.5px;margin-top:8px;line-height:1.5"></div>
     </div>
     <div id="progWrap" class="hide" style="margin-top:14px">
       <div class="progress"><i id="progBar"></i></div>
@@ -543,6 +544,27 @@
       return new Promise(function(r){ setTimeout(r, 900); }).then(function(){ return decode(file); });
     });
   }
+  // Let go of a canvas properly. Setting the size to zero frees the backing store now,
+  // instead of whenever the collector gets round to it.
+  function release(cv){
+    try { if(cv && cv.width){ cv.width = 0; cv.height = 0; } } catch(e){}
+  }
+  // The page picture as it will appear in the PDF, and no bigger.
+  var PDF_MAX_DIM = 1500;
+  function pageJpeg(cv){
+    var sc = Math.min(1, PDF_MAX_DIM/Math.max(cv.width, cv.height));
+    if(sc >= 1) return cv.toDataURL('image/jpeg', 0.78);
+    var out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(cv.width*sc));
+    out.height = Math.max(1, Math.round(cv.height*sc));
+    var ctx = out.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(cv, 0, 0, out.width, out.height);
+    var url = out.toDataURL('image/jpeg', 0.78);
+    release(out);
+    return url;
+  }
+
   function drawToCanvas(src, rotation, maxDim){
     var sw = src.width, sh = src.height;
     var scale = Math.min(1, maxDim/Math.max(sw,sh));
@@ -1305,6 +1327,9 @@
   var dragIndex = null;
   function fmtTime(ts){ if(typeof ts!=='number') return ''; try{ return new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }catch(e){ return ''; } }
   function outputUnits(){ return pages.reduce(function(a,p){ return a + (p.split?2:1); }, 0); }
+  function pendingUnits(){ return pages.reduce(function(a,p){ return a + (p.status==='done'?0:(p.split?2:1)); }, 0); }
+  function countErr(){ return pages.filter(function(p){ return p.status==='err'; }).length; }
+  function countDone(){ return pages.filter(function(p){ return p.status==='done'; }).length; }
   function pageNumsOf(p){ return (p.units||[]).map(function(u){ return u.pageStr; }).filter(Boolean); }
 
   function render(){
@@ -1460,6 +1485,14 @@
     });
     var photos = pages.length, units = outputUnits();
     $('count').textContent = photos + (photos===1?' photo':' photos') + (units!==photos ? (' · '+units+' pages') : '');
+    var done = countDone(), err = countErr(), left = pages.length - done;
+    $('run').textContent = (done && left)
+      ? ('▶ Read the remaining ' + left + (err ? (' (' + err + ' to retry)') : '') + ' photo' + (left===1?'':'s'))
+      : '▶ Read text from pages';
+    $('runNote').textContent = (done && left)
+      ? ('Already read ' + done + ' of ' + pages.length + ' — this carries on from where it stopped, and retries anything that failed.')
+      : '';
+    $('runNote').classList.toggle('hide', !(done && left));
     $('run').disabled = busy || pages.length===0;
     $('clear').disabled = busy || pages.length===0;
   }
@@ -1582,7 +1615,7 @@
     $('run').disabled = true; $('results').classList.add('hide');
     var lang = $('lang').value || 'eng';
     docLang = lang;
-    progressState = {base:0, total:outputUnits()};
+    progressState = {base:0, total:Math.max(1, pendingUnits())};
     setProg(2, isCjkLang(lang)
       ? 'Loading OCR engine and the Japanese/Chinese character set (first run downloads ~30 MB)…'
       : 'Loading OCR engine (first run downloads ~15 MB)…');
@@ -1727,11 +1760,20 @@
     var cfg = cleanSettings();
     for(var i=0;i<pages.length;i++){
       var p = pages[i];
-      if(p.status==='err'){ progressState.base += (p.split?2:1); continue; }
+      // Anything already read is left alone; anything that failed is tried again. A
+      // hundred and fifty photos is too many to start over because number seventy ran
+      // the browser out of memory.
+      if(p.status==='done'){ continue; }
       p.status='proc'; p.units=[]; render();
       var src;
       try { src = await decodeHard(p.file); }
-      catch(e){ p.status='err'; p.err='Could not open this image.'; progressState.base += (p.split?2:1); render(); continue; }
+      catch(e){
+        p.status='err';
+        p.err='Could not open this photo — the browser may have run low on memory. Press the read button again to retry just this one.';
+        progressState.base += (p.split?2:1); render();
+        await new Promise(function(r){ setTimeout(r, 400); });   // give the browser a moment to recover
+        continue;
+      }
       var full = drawToCanvas(src, p.rotation, p.split ? SPLIT_MAX_DIM : MAX_DIM);
       if(src.close) try{src.close();}catch(e){}
 
@@ -1749,7 +1791,13 @@
 
       for(var u=0; u<unitList.length; u++){
         var uc = unitList[u];
-        var jpeg = uc.color.toDataURL('image/jpeg', 0.82);
+        // The picture kept for the PDF does not need OCR resolution. A page in an A4 PDF
+        // is about 1500px across at any sensible viewing size, while the canvas we just
+        // read from is 2700 — and the difference is the whole problem: encoded at full
+        // size, three hundred pages of these strings sit in memory for the entire run and
+        // the browser runs out somewhere around the seventieth photo.
+        var jpeg = pageJpeg(uc.color);
+        var uw = uc.color.width, uh = uc.color.height;   // captured before the canvas is freed
         var data = {};
         try { var r = await worker.recognize(uc.ocr, {}, {blocks:true, text:true}); data = r.data || {}; }
         catch(e){ console.error('unit', i, u, e); }
@@ -1758,12 +1806,18 @@
         var pg = detectPageNumber(kept.map(function(ln){ return ln.text; }).join('\n')) || detectPageNumber(data.text||'');
         p.units.push({
           text: data.text||'', lines: lines, jpeg: jpeg,
-          w: uc.color.width, h: uc.color.height, side: uc.side,
+          w: uw, h: uh, side: uc.side,
           pageNo: pg?pg.n:null, pageStr: pg?pg.str:null, pageRoman: pg?!!pg.roman:false
         });
+        // Hand the big canvases back before starting the next page rather than waiting
+        // for the collector to notice. At this size a few of them outstanding is the
+        // difference between finishing a book and stopping a third of the way in.
+        release(uc.ocr); release(uc.color);
+        uc.ocr = uc.color = null;
         progressState.base += 1;
         render();
       }
+      release(full);
       p.status='done'; render();
     }
   }
